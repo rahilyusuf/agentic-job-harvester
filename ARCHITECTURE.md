@@ -324,6 +324,18 @@ end-to-end preference quality are **Unverified**. Analysis requests currently re
 
 ## Planned architecture and outstanding decisions
 
+- **Implemented, Stage 2A configuration only:**
+  [UAT authentication workflow](.github/workflows/uat.yml) requests a short-lived
+  token through a dedicated WIF provider and deployment service account. It is
+  manual, restricted to `dev`, references GitHub environment `uat`, and performs
+  no builds or deployments. The [setup script](infra/setup_github_wif.sh) and
+  [operator runbook](docs/gcp-workload-identity.md) define repository/owner ID,
+  branch, environment, event, workflow and audience restrictions. GitHub `uat`
+  environment protection, identifier variables and `dev` branch protection were
+  applied and API-verified on 2026-11-30. Live cloud configuration and token
+  exchange are **Unverified**; available GCP administrative access is insufficient.
+  UAT resource provisioning,
+  deployment roles and deployments remain **Planned** and separately gated.
 - **Planned, not approved for implementation here:** Google ADK integration. Packages
   and comments do not establish use of `SequentialAgent`, `LoopAgent`, `ParallelAgent`,
   or `LlmAgent`. Retain current Python orchestration unless a separate migration is approved.

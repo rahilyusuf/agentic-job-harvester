@@ -52,6 +52,14 @@ Generic n8n support is also Planned.
 
 ## Infrastructure, operations and tests
 
+- `.github/workflows/uat.yml` defines Stage 2A manual, dev-only WIF authentication
+  through the protected GitHub `uat` environment. Only its authentication job can
+  request an OIDC token; it neither builds images nor deploys services.
+  `infra/setup_github_wif.sh` configures the dedicated pool/provider and service
+  account with `--apply`, refusing existing target names. The operator runbook is
+  `docs/gcp-workload-identity.md`. GitHub environment and branch protection were
+  applied and API-verified on 2026-11-30. Cloud setup and a live GitHub token
+  exchange remain Unverified; the available GCP account lacks setup IAM.
 - `.github/workflows/ci.yml` defines Stage 1 CI for pull requests targeting `dev`
   and `main`: Ubuntu 24.04, Python 3.11, read-only repository permissions, hashed
   wheel-only dependency installation, `pip check`, a blocking Ruff serious-error
