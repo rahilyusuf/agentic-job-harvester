@@ -10,6 +10,14 @@ Security requirements are in [guardrails.md](guardrails.md), not redefined here.
 declares runtime packages, mostly with lower bounds; it is not an exact lockfile.
 Use those manifests rather than copying a second set of version pins into instructions.
 
+`requirements-runtime.txt` pins/hashes the worker image's runtime dependencies for
+Linux amd64/Python 3.11 (Bookworm-compatible wheels), constrained to the existing CI
+lock versions. `requirements-ci.in`/`requirements-ci.txt` add pytest, pytest-asyncio,
+Ruff and SQLGlot for offline validation. SQLGlot is not installed in the runtime
+image. The worker Dockerfile pins the base by digest and copies only required source
+packages. See [Stage 2B validation and regeneration](../../docs/cloud-run-embedding-uat.md).
+These declarations are not proof of a successful Docker build or deployment.
+
 The application uses FastAPI/httpx, Google Cloud BigQuery/Pub/Sub/Firestore/Secret
 Manager/AI Platform SDKs, Pydantic v2, Instructor, LiteLLM, Langfuse, NumPy, and E2B.
 Google ADK and Google GenAI packages are declared but do not establish runtime ADK use.

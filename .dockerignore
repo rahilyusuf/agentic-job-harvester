@@ -16,6 +16,10 @@ env/
 **/application_default_credentials.json
 **/*credentials*.json
 **/*service-account*.json
+**/*service_account*.json
+**/*serviceaccount*.json
+**/*sa_key*.json
+**/*sa-key*.json
 **/*.pem
 **/*.key
 Input/
@@ -27,6 +31,10 @@ tests/
 .mypy_cache/
 .coverage*
 htmlcov/
+**/gha-creds-*.json
+tmp/
+scripts/__output__/
+**/*.log
 
 # This opt-in integration harness must not enter production images.
 scripts/verify_publication_ledger.py
