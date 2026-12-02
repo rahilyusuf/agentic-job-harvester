@@ -1,13 +1,22 @@
-name: UAT authentication
+name: UAT worker
 
 on:
   workflow_dispatch:
+    inputs:
+      operation:
+        description: Approved UAT operation
+        type: choice
+        default: auth-only
+        options:
+          - auth-only
+          - publish-image
+          - deploy-worker
 
 permissions: {}
 
 jobs:
   authenticate:
-    if: github.ref == 'refs/heads/dev'
+    if: github.ref == 'refs/heads/dev' && inputs.operation == 'auth-only'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     environment: uat
@@ -41,3 +50,147 @@ jobs:
         run: |
           test -n "$ACCESS_TOKEN"
           echo "WIF authentication succeeded."
+
+  worker:
+    if: github.ref == 'refs/heads/dev' && (inputs.operation == 'publish-image' || inputs.operation == 'deploy-worker')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: uat
+    concurrency:
+      group: embedding-worker-uat
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
+      PROJECT_ID: agentic-job-harvester-v2
+      REGION: us-central1
+      SERVICE: embedding-worker-uat
+      IMAGE_REPOSITORY: us-central1-docker.pkg.dev/agentic-job-harvester-v2/job-harvester-uat/embedding-worker
+
+    steps:
+      - name: Check out approved revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.11"
+
+      - name: Install CI validation tools
+        run: "python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt"
+
+      - name: Check dependencies and run guarded tests
+        run: |
+          python -m pip check
+          python -B scripts/run_offline_tests.py -p pytest_asyncio.plugin
+          python -B scripts/prepare_embedding_worker_uat.py --output-dir "$RUNNER_TEMP/uat-review"
+
+      - name: Build immutable worker image
+        env:
+          IMAGE_VERSION: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          IMAGE_TAG="$IMAGE_REPOSITORY:$IMAGE_VERSION"
+          echo "IMAGE_TAG=$IMAGE_TAG" >> "$GITHUB_ENV"
+          docker build --platform linux/amd64 --file infra/embedding_worker.Dockerfile \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" --tag "$IMAGE_TAG" .
+
+      - name: Check non-root startup without network or cloud credentials
+        run: |
+          CHECK_CONTAINER="worker-check-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          trap 'docker rm -f "$CHECK_CONTAINER" >/dev/null 2>&1 || true' EXIT
+          docker run --detach --network none --memory 1g --cpus 1 \
+            --name "$CHECK_CONTAINER" --env-file "$RUNNER_TEMP/uat-review/worker.env" "$IMAGE_TAG"
+          healthy=false
+          for attempt in $(seq 1 120); do
+            if docker exec "$CHECK_CONTAINER" python -c \
+              'import json,urllib.request; assert json.load(urllib.request.urlopen("http://127.0.0.1:8080/health",timeout=2)) == {"status":"ok"}' \
+              >/dev/null 2>&1; then
+              healthy=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$healthy" != true ]; then
+            docker logs "$CHECK_CONTAINER"
+            exit 1
+          fi
+          docker exec "$CHECK_CONTAINER" python -c '
+          import importlib.metadata as metadata, os
+          from pathlib import Path
+          assert os.getuid() != 0
+          installed = {d.metadata["Name"].lower().replace("_", "-") for d in metadata.distributions()}
+          assert not installed.intersection({"pytest", "pytest-asyncio", "ruff", "sqlglot"})
+          assert all(not Path("/app", p).exists() for p in ("tests", "devtools", "Input", ".git", "tmp", "scripts"))
+          assert not list(Path("/app").rglob("gha-creds-*.json"))
+          assert not list(Path("/app").rglob(".env*"))
+          '
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+
+      - name: Authenticate immediately before publishing
+        id: publish-auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          audience: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 600s
+          create_credentials_file: true
+          export_environment_variables: true
+
+      - name: Publish and record digest
+        env:
+          ACCESS_TOKEN: ${{ steps.publish-auth.outputs.access_token }}
+        run: |
+          export DOCKER_CONFIG="$RUNNER_TEMP/uat-docker"
+          trap 'docker logout us-central1-docker.pkg.dev >/dev/null 2>&1 || true' EXIT
+          printf '%s' "$ACCESS_TOKEN" | docker login -u oauth2accesstoken --password-stdin us-central1-docker.pkg.dev
+          docker push "$IMAGE_TAG"
+          DEPLOY_IMAGE="$(docker image inspect "$IMAGE_TAG" --format '{{index .RepoDigests 0}}')"
+          python -B scripts/prepare_embedding_worker_uat.py \
+            --output-dir "$RUNNER_TEMP/uat-deploy" --image "$DEPLOY_IMAGE"
+          echo "DEPLOY_IMAGE=$DEPLOY_IMAGE" >> "$GITHUB_ENV"
+          {
+            printf 'Commit: `%s`\n\nImage: `%s`\n\n' "$GITHUB_SHA" "$DEPLOY_IMAGE"
+            printf 'Review artifact checksums:\n\n```json\n'
+            cat "$RUNNER_TEMP/uat-deploy/review.json"
+            printf '\n```\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Refresh authentication before deployment
+        if: inputs.operation == 'deploy-worker'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          audience: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+          export_environment_variables: true
+
+      - name: Update existing private UAT service
+        if: inputs.operation == 'deploy-worker'
+        run: |
+          gcloud run services describe "$SERVICE" --project="$PROJECT_ID" --region="$REGION" \
+            --format=json > "$RUNNER_TEMP/service-before.json"
+          gcloud run services get-iam-policy "$SERVICE" --project="$PROJECT_ID" --region="$REGION" \
+            --format=json > "$RUNNER_TEMP/policy-before.json"
+          python -B scripts/prepare_embedding_worker_uat.py \
+            --check-service "$RUNNER_TEMP/service-before.json" --check-policy "$RUNNER_TEMP/policy-before.json"
+          gcloud run services replace "$RUNNER_TEMP/uat-deploy/embedding-worker.yaml" \
+            --project="$PROJECT_ID" --region="$REGION" --quiet
+          gcloud run services describe "$SERVICE" --project="$PROJECT_ID" --region="$REGION" \
+            --format=json > "$RUNNER_TEMP/service-after.json"
+          gcloud run services get-iam-policy "$SERVICE" --project="$PROJECT_ID" --region="$REGION" \
+            --format=json > "$RUNNER_TEMP/policy-after.json"
+          python -B scripts/prepare_embedding_worker_uat.py --image "$DEPLOY_IMAGE" \
+            --check-service "$RUNNER_TEMP/service-after.json" --check-policy "$RUNNER_TEMP/policy-after.json"
+          printf '\nRevision readiness and configuration verified. Embedding processing remains unverified.\n' >> "$GITHUB_STEP_SUMMARY"
