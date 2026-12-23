@@ -103,6 +103,9 @@ Preserve the documented direct-Vertex gateway deviation; do not change models/pr
 
 The deployer gets repository-scoped Artifact Registry Writer, Service Account User
 on this runtime account only, and Cloud Run Developer on this existing service only.
+Cloud Run Developer includes `run.routes.invoke` on that service. Internal ingress and
+Invoker IAM still apply, so this permission does not make the service public. Review
+and explicitly approve this invocation permission with the service-scoped deployer grant.
 It gets no project-wide Cloud Run role, application data role, Secret Accessor,
 Editor, Owner, or new Token Creator grant. The same-project Cloud Run service agent
 retrieves images; the runtime does not need Artifact Registry access.
@@ -206,14 +209,18 @@ gcloud run services get-iam-policy "$SERVICE" --project="$PROJECT_ID" --region="
 python -B scripts/prepare_embedding_worker_uat.py --check-service /tmp/uat-service.json \
   --check-policy /tmp/uat-policy.json
 
-# Grant only after the private service passes inspection.
+# Grant only after the private service passes inspection and invocation permission review.
 gcloud run services add-iam-policy-binding "$SERVICE" --project="$PROJECT_ID" \
   --region="$REGION" --member="serviceAccount:${DEPLOYER}" --role=roles/run.developer
 ```
 
 Require no allUsers/allAuthenticatedUsers binding and no disabled Invoker IAM check.
-No new invocation grant is part of this stage. Review inherited project invocation
-rights separately. Normal CI has no setIamPolicy grant and never changes invocation IAM.
+The service-scoped Cloud Run Developer grant above also permits `run.routes.invoke`;
+explicitly approve that permission before applying it. Internal ingress still applies
+and the service does not become public. If deployer invocation is prohibited, use a
+reviewed narrower role with the required deployment permissions instead. Review
+inherited project invocation rights separately. Normal CI has no setIamPolicy grant
+and never changes invocation IAM.
 
 ## Manual releases and verification
 
@@ -230,6 +237,8 @@ push, and reauthenticates before deployment. Images use full commit/run/attempt 
 in an immutable-tag repository and deployments use the pushed digest, never latest.
 `deploy-worker` fails if the service is absent or metadata/IAM violates the boundary;
 it does not bootstrap or provision. It verifies configuration and readiness afterward.
+The exported-service check accepts Cloud Run's optional `name: http1` and
+`protocol: TCP` defaults on its single port 8080; the source manifest remains strict.
 
 The manifest uses internal ingress, enabled-by-default Invoker IAM, min 0/max 1 at
 both levels, concurrency 1, 1 CPU/1Gi memory, request-based billing, no CPU boost,

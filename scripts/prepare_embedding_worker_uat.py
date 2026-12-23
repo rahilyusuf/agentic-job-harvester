@@ -179,6 +179,20 @@ def validate_manifest(manifest: dict[str, Any], *, require_image: bool = False) 
         raise SafetyError("Service manifest violates the reviewed UAT boundary")
 
 
+def _valid_exported_ports(ports: Any) -> bool:
+    """Allow only the documented Cloud Run defaults on the single UAT port."""
+    if not isinstance(ports, list) or len(ports) != 1 or not isinstance(ports[0], dict):
+        return False
+    port = ports[0]
+    return (
+        set(port) <= {"containerPort", "name", "protocol"}
+        and type(port.get("containerPort")) is int
+        and port["containerPort"] == 8080
+        and port.get("name", "http1") == "http1"
+        and port.get("protocol", "TCP") == "TCP"
+    )
+
+
 def validate_live_service(
     service: dict[str, Any], policy: dict[str, Any], expected_image: str | None = None
 ) -> None:
@@ -231,7 +245,7 @@ def validate_live_service(
             and all(set(e) == {"name", "value"} for e in container["env"])
             and container["resources"]["limits"]["cpu"] in ("1", "1000m")
             and container["resources"]["limits"]["memory"] in ("1Gi", "1024Mi")
-            and container["ports"] == [{"containerPort": 8080}]
+            and _valid_exported_ports(container["ports"])
             and probe.get("httpGet", {}).get("path") == "/health"
             and probe.get("httpGet", {}).get("port") == 8080
             and probe.get("periodSeconds") == 10

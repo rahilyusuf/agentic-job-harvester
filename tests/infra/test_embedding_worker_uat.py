@@ -276,3 +276,57 @@ def test_live_metadata_rejects_public_policy_even_when_ready() -> None:
                 copy.deepcopy(value),
                 {"bindings": [{"role": "roles/run.invoker", "members": [member]}]},
             )
+
+
+@pytest.mark.parametrize(
+    "port",
+    [
+        {"containerPort": 8080},
+        {"containerPort": 8080, "name": "http1"},
+        {"containerPort": 8080, "protocol": "TCP"},
+        {"containerPort": 8080, "name": "http1", "protocol": "TCP"},
+    ],
+)
+def test_live_metadata_accepts_documented_port_defaults(port: dict[str, Any]) -> None:
+    value = manifest()
+    value["spec"]["template"]["spec"]["containers"][0]["image"] = (
+        uat.IMAGE_REPOSITORY + "@sha256:" + "a" * 64
+    )
+    value["spec"]["template"]["spec"]["containers"][0]["ports"] = [port]
+    value["status"] = {
+        "conditions": [{"type": "Ready", "status": "True"}],
+        "latestReadyRevisionName": "uat-001",
+        "latestCreatedRevisionName": "uat-001",
+        "traffic": [{"revisionName": "uat-001", "percent": 100}],
+    }
+    uat.validate_live_service(value, {})
+
+
+@pytest.mark.parametrize(
+    "ports",
+    [
+        [],
+        [{"containerPort": 8081}],
+        [{"containerPort": "8080"}],
+        [{"containerPort": 8080, "name": "h2c"}],
+        [{"containerPort": 8080, "protocol": "UDP"}],
+        [{"containerPort": 8080, "name": None}],
+        [{"containerPort": 8080, "protocol": None}],
+        [{"containerPort": 8080, "extra": "value"}],
+        [{"containerPort": 8080}, {"containerPort": 8080}],
+    ],
+)
+def test_live_metadata_rejects_unreviewed_ports(ports: list[dict[str, Any]]) -> None:
+    value = manifest()
+    value["spec"]["template"]["spec"]["containers"][0]["image"] = (
+        uat.IMAGE_REPOSITORY + "@sha256:" + "a" * 64
+    )
+    value["spec"]["template"]["spec"]["containers"][0]["ports"] = ports
+    value["status"] = {
+        "conditions": [{"type": "Ready", "status": "True"}],
+        "latestReadyRevisionName": "uat-001",
+        "latestCreatedRevisionName": "uat-001",
+        "traffic": [{"revisionName": "uat-001", "percent": 100}],
+    }
+    with pytest.raises(uat.SafetyError):
+        uat.validate_live_service(value, {})
