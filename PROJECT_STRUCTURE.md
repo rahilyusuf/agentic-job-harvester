@@ -52,14 +52,25 @@ Generic n8n support is also Planned.
 
 ## Infrastructure, operations and tests
 
-- `.github/workflows/uat.yml` defines Stage 2A manual, dev-only WIF authentication
-  through the protected GitHub `uat` environment. Only its authentication job can
-  request an OIDC token; it neither builds images nor deploys services.
+- `.github/workflows/uat.yml` defines manual, dev-only WIF jobs behind the protected
+  GitHub `uat` environment. `auth-only` is the default; Stage 2B adds explicit image
+  publication and existing-service deployment choices. Privileged jobs alone can
+  request OIDC tokens. The workflow has not published or deployed Stage 2B resources.
   `infra/setup_github_wif.sh` configures the dedicated pool/provider and service
   account with `--apply`, refusing existing target names. The operator runbook is
   `docs/gcp-workload-identity.md`. GitHub environment and branch protection were
-  applied and API-verified on 2026-11-30. Cloud setup and a live GitHub token
-  exchange remain Unverified; the available GCP account lacks setup IAM.
+  applied and API-verified on 2026-11-30; a successful manual token exchange was
+  subsequently verified. Live policy inspection still needs GCP administrator access.
+- `infra/uat/embedding-worker.yaml` fixes the worker's isolated runtime identity,
+  environment, internal ingress, scale/concurrency limits and startup probe.
+  `scripts/prepare_embedding_worker_uat.py` validates it and the two canonical DDL
+  contracts, then writes offline review artifacts and an IAM proposal without cloud
+  calls. `tests/infra/test_embedding_worker_uat.py` exercises resource isolation,
+  placeholder startup and actual worker SQL targets. The Stage 2B runbook is
+  `docs/cloud-run-embedding-uat.md`; provisioning and deployment remain separately gated.
+- `requirements-runtime.txt` is the hashed Linux/Python 3.11 runtime-only lock,
+  constrained to CI package versions. The worker Dockerfile uses it and an amd64
+  Python base digest, then copies only required packages. SQLGlot is CI-only.
 - `.github/workflows/ci.yml` defines Stage 1 CI for pull requests targeting `dev`
   and `main`: Ubuntu 24.04, Python 3.11, read-only repository permissions, hashed
   wheel-only dependency installation, `pip check`, a blocking Ruff serious-error

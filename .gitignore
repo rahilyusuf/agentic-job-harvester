@@ -28,6 +28,7 @@
 
 # GCP application default credentials (local ADC override)
 application_default_credentials.json
+gha-creds-*.json
 
 # Private keys, certificates, tokens
 *.pem

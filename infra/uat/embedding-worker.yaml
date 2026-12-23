@@ -1,0 +1,73 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: embedding-worker-uat
+  namespace: "697483422223"
+  labels:
+    environment: uat
+    component: embedding-worker
+  annotations:
+    run.googleapis.com/ingress: internal
+    run.googleapis.com/minScale: "0"
+    run.googleapis.com/maxScale: "1"
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "1"
+        run.googleapis.com/cpu-throttling: "true"
+        run.googleapis.com/startup-cpu-boost: "false"
+    spec:
+      serviceAccountName: embedding-worker-uat@agentic-job-harvester-v2.iam.gserviceaccount.com
+      containerConcurrency: 1
+      timeoutSeconds: 300
+      containers:
+        - image: __IMAGE_DIGEST__
+          ports:
+            - containerPort: 8080
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 24
+          env:
+            - name: GCP_PROJECT_ID
+              value: agentic-job-harvester-v2
+            - name: GCP_REGION
+              value: us-central1
+            - name: BQ_DATASET
+              value: job_intelligence_uat
+            - name: BQ_LOCATION
+              value: US
+            - name: ENVIRONMENT
+              value: production
+            - name: ENABLE_DEV_ENDPOINTS
+              value: "false"
+            - name: PUBLICATION_LEDGER_ENABLED
+              value: "false"
+            - name: PUBSUB_EMBEDDING_TOPIC
+              value: job-embedding-queue-uat
+            - name: LANGFUSE_TRACING_ENABLED
+              value: "false"
+            - name: LITELLM_LOCAL_MODEL_COST_MAP
+              value: "True"
+            - name: LITELLM_PROXY_BASE_URL
+              value: http://127.0.0.1:9
+            - name: LITELLM_PROXY_API_KEY
+              value: unused-in-embedding-uat
+            - name: TELEGRAM_BOT_TOKEN
+              value: unused-in-embedding-uat
+            - name: E2B_API_KEY
+              value: unused-in-embedding-uat
+            - name: APIFY_API_TOKEN
+              value: unused-in-embedding-uat
+  traffic:
+    - latestRevision: true
+      percent: 100

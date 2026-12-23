@@ -2,12 +2,19 @@
 
 ## Status and scope
 
-Stage 2A adds an authentication-only workflow and a Cloud Shell setup script.
-Cloud configuration and a successful GitHub token exchange are **Unverified**.
+Stage 2A established the authentication workflow and Cloud Shell setup procedure.
+A successful manual `dev` token exchange was verified in
+[run 46615175481](https://github.com/rahilyusuf/agentic-job-harvester/actions/runs/46615175481).
+The active local account still cannot inspect all live WIF/IAM settings; exact
+effective permissions require administrator review.
 The GitHub `uat` environment, its three identifier variables, and `dev` branch
 protection were applied and read back through the GitHub API on 2026-11-30.
-No deployment permissions, runtime resources, builds, or deployments are included.
-Stage 1 CI remains a separate read-only PR workflow.
+Stage 2B now extends the same manual workflow with explicit `publish-image` and
+`deploy-worker` operations; `auth-only` remains the default. See the
+[worker UAT runbook](cloud-run-embedding-uat.md) for reviewed artifacts, scoped
+permissions and separate provisioning/deployment approval gates. No Stage 2B
+cloud resources, IAM grants, image publication or deployment are established by
+repository configuration. Stage 1 CI remains a separate read-only PR workflow.
 
 On 2026-11-30, a read-only `testIamPermissions` check found that the available
 account `rahilyusuf.ry@gmail.com` can enable APIs but lacks
@@ -16,7 +23,8 @@ account `rahilyusuf.ry@gmail.com` can enable APIs but lacks
 was not attempted with that account. The GitHub connector has no environment
 administration tool; the cached repository administrator account in Git Credential
 Manager supplied API access instead. Its credential remained in memory and was
-neither printed nor saved. The remaining setup blocker is GCP administrative access.
+neither printed nor saved. This records the earlier bootstrap access limitation,
+not a claim that the subsequently successful federation setup is still absent.
 
 ## Identity contract
 
@@ -154,10 +162,11 @@ propagation; do not broaden permissions to work around propagation delays.
 
 ## 3. Verify authentication without deploying
 
-`.github/workflows/uat.yml` is manual-only and skips its job outside `dev`.
-Its job alone has `contents: read` and `id-token: write`. Both external actions
+`.github/workflows/uat.yml` is manual-only and skips its jobs outside `dev`.
+Select its default `auth-only` operation for token verification. Each privileged
+job has `contents: read` and `id-token: write`. Its external actions
 are pinned to reviewed commit SHAs. The auth action explicitly requests the
-provider audience and generates a short-lived access token. It creates no
+provider audience and generates a short-lived access token. The auth-only job creates no
 credentials file and exports no SDK environment configuration. The final step
 only checks whether the masked token output is nonempty.
 

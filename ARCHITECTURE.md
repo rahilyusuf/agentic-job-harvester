@@ -324,18 +324,29 @@ end-to-end preference quality are **Unverified**. Analysis requests currently re
 
 ## Planned architecture and outstanding decisions
 
-- **Implemented, Stage 2A configuration only:**
+- **Implemented, Stage 2A authentication and Stage 2B repository configuration:**
   [UAT authentication workflow](.github/workflows/uat.yml) requests a short-lived
   token through a dedicated WIF provider and deployment service account. It is
-  manual, restricted to `dev`, references GitHub environment `uat`, and performs
-  no builds or deployments. The [setup script](infra/setup_github_wif.sh) and
+  manual, restricted to `dev`, and references GitHub environment `uat`. The default
+  `auth-only` operation performs no builds or deployments. The
+  [setup script](infra/setup_github_wif.sh) and
   [operator runbook](docs/gcp-workload-identity.md) define repository/owner ID,
   branch, environment, event, workflow and audience restrictions. GitHub `uat`
   environment protection, identifier variables and `dev` branch protection were
-  applied and API-verified on 2026-11-30. Live cloud configuration and token
-  exchange are **Unverified**; available GCP administrative access is insufficient.
-  UAT resource provisioning,
-  deployment roles and deployments remain **Planned** and separately gated.
+  applied and API-verified on 2026-11-30. A subsequent successful manual token
+  exchange was verified; exact live policy/effective-IAM inspection remains
+  **Unverified** with available GCP access.
+  Stage 2B adds explicit publish/deploy operations, a digest-pinned runtime image,
+  [fixed worker manifest](infra/uat/embedding-worker.yaml), and an
+  [offline artifact generator](scripts/prepare_embedding_worker_uat.py). Its
+  [tests](tests/infra/test_embedding_worker_uat.py) cover UAT SQL targets, DDL drift,
+  placeholder startup and the infrastructure authentication boundary. The canonical
+  embedding DDL uses ARRAY<FLOAT64> without invalid column-level NOT NULL; the
+  application still enforces 768 finite values. No business logic or shared settings
+  resolution changed. UAT provisioning, effective IAM, deployments and actual
+  embedding processing remain **Unverified** and separately approved; startup
+  and revision readiness do not establish processing correctness. See the
+  [Stage 2B runbook](docs/cloud-run-embedding-uat.md).
 - **Planned, not approved for implementation here:** Google ADK integration. Packages
   and comments do not establish use of `SequentialAgent`, `LoopAgent`, `ParallelAgent`,
   or `LlmAgent`. Retain current Python orchestration unless a separate migration is approved.

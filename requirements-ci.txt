@@ -2785,6 +2785,10 @@ sqlalchemy==2.1.9 \
     --hash=sha256:fcff5267a11d865efaff9ffc37ba3c8eab775bb4f4880a957c13dd7e63df5469 \
     --hash=sha256:fead94f45b0f7fe21fad9725a4c935722acefb3d4da175562b02fc630044e4d3
     # via google-adk
+sqlglot==30.36.0 \
+    --hash=sha256:836e1eb03e3f5f1d6eaf58e0e24707a6043b28206452d73b10b823bb5bd595c4 \
+    --hash=sha256:904a7bc3ec4219ca841f547a3544460e6137521195f5fc2b004217eb33f50a3e
+    # via -r requirements-ci.in
 sse-starlette==3.7.1 \
     --hash=sha256:9a8256e3e80a0fdc8d1dec14f2bb0b3f304c99f23a6d4d26c61ff50145761597 \
     --hash=sha256:c1bb3af0508c6c24cd4ab6257047654bbec01456a424bed36b36e8020cd7a37f
