@@ -191,6 +191,7 @@ def validate_live_service(
         container = spec["containers"][0]
         status = service["status"]
         probe = container.get("startupProbe", {})
+        ports = container["ports"]
         if any(
             member in ("allUsers", "allAuthenticatedUsers")
             for binding in policy.get("bindings", [])
@@ -231,7 +232,13 @@ def validate_live_service(
             and all(set(e) == {"name", "value"} for e in container["env"])
             and container["resources"]["limits"]["cpu"] in ("1", "1000m")
             and container["resources"]["limits"]["memory"] in ("1Gi", "1024Mi")
-            and container["ports"] == [{"containerPort": 8080}]
+            and isinstance(ports, list)
+            and len(ports) == 1
+            and isinstance(port := ports[0], dict)
+            and port.keys() <= {"containerPort", "name", "protocol"}
+            and port.get("containerPort") == 8080
+            and port.get("name", "http1") == "http1"
+            and port.get("protocol", "TCP") == "TCP"
             and probe.get("httpGet", {}).get("path") == "/health"
             and probe.get("httpGet", {}).get("port") == 8080
             and probe.get("periodSeconds") == 10

@@ -258,7 +258,8 @@ async def test_actual_worker_queries_never_reference_historical_tables(
             ]
 
 
-def test_live_metadata_rejects_public_policy_even_when_ready() -> None:
+@pytest.fixture
+def ready_service() -> dict[str, Any]:
     value = manifest()
     value["spec"]["template"]["spec"]["containers"][0]["image"] = (
         uat.IMAGE_REPOSITORY + "@sha256:" + "a" * 64
@@ -269,10 +270,47 @@ def test_live_metadata_rejects_public_policy_even_when_ready() -> None:
         "latestCreatedRevisionName": "uat-001",
         "traffic": [{"revisionName": "uat-001", "percent": 100}],
     }
-    uat.validate_live_service(value, {})
+    return value
+
+
+@pytest.mark.parametrize(
+    "port_defaults",
+    [{}, {"name": "http1"}, {"protocol": "TCP"}, {"name": "http1", "protocol": "TCP"}],
+)
+def test_live_metadata_accepts_port_defaults(
+    ready_service: dict[str, Any], port_defaults: dict[str, str]
+) -> None:
+    ready_service["spec"]["template"]["spec"]["containers"][0]["ports"] = [
+        {"containerPort": 8080, **port_defaults}
+    ]
+    uat.validate_live_service(ready_service, {})
+
+
+@pytest.mark.parametrize(
+    "ports",
+    [
+        [],
+        [{"containerPort": 8080}, {"containerPort": 8080}],
+        [{"containerPort": 8081}],
+        [{"containerPort": 8080, "name": "h2c"}],
+        [{"containerPort": 8080, "protocol": "UDP"}],
+        [{"containerPort": 8080, "hostPort": 8080}],
+    ],
+)
+def test_live_metadata_rejects_port_drift(
+    ready_service: dict[str, Any], ports: list[dict[str, Any]]
+) -> None:
+    ready_service["spec"]["template"]["spec"]["containers"][0]["ports"] = ports
+    with pytest.raises(uat.SafetyError):
+        uat.validate_live_service(ready_service, {})
+
+
+def test_live_metadata_rejects_public_policy_even_when_ready(
+    ready_service: dict[str, Any],
+) -> None:
     for member in ("allUsers", "allAuthenticatedUsers"):
         with pytest.raises(uat.SafetyError):
             uat.validate_live_service(
-                copy.deepcopy(value),
+                copy.deepcopy(ready_service),
                 {"bindings": [{"role": "roles/run.invoker", "members": [member]}]},
             )

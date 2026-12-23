@@ -192,7 +192,21 @@ Only after explicit publication approval, manually dispatch `publish-image` from
 Prepare `tmp/uat-image-review` with that digest from the same reviewed commit.
 Inspect and verify its checksums before separately approving the first deployment.
 
-An operator must bootstrap once; service-scoped CI IAM cannot authorize first creation:
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:e04a1a1ff397d56d433acf191588fb5291d0d124df271a81f74e6d2cb2047740 -->
+
+An operator must bootstrap once; service-scoped CI IAM cannot authorize first creation.
+
+Before granting the deployer [Cloud Run Developer](https://docs.cloud.google.com/iam/docs/roles-permissions/run#run.developer)
+on this service, explicitly approve and record its included `run.routes.invoke`
+permission. The deployer can invoke the service from an allowed source without a
+separate Invoker role. Internal ingress and the Invoker IAM check still apply; this
+grant does not make the service public. If the deployer must have no invocation
+permission, skip this binding and submit a service-scoped custom deployment role
+without `run.routes.invoke` for review.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ```bash
 gcloud run services replace tmp/uat-image-review/embedding-worker.yaml \
@@ -211,9 +225,15 @@ gcloud run services add-iam-policy-binding "$SERVICE" --project="$PROJECT_ID" \
   --region="$REGION" --member="serviceAccount:${DEPLOYER}" --role=roles/run.developer
 ```
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:f16037ea2d656dd002f50242c1be72257fefe30ea8e3db406e9f1bc96c1cf64c -->
+
 Require no allUsers/allAuthenticatedUsers binding and no disabled Invoker IAM check.
-No new invocation grant is part of this stage. Review inherited project invocation
-rights separately. Normal CI has no setIamPolicy grant and never changes invocation IAM.
+Review inherited project invocation rights separately. Normal CI has no setIamPolicy
+grant and never changes invocation IAM.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Manual releases and verification
 
