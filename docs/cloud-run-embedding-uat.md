@@ -195,7 +195,15 @@ Only after explicit publication approval, manually dispatch `publish-image` from
 Prepare `tmp/uat-image-review` with that digest from the same reviewed commit.
 Inspect and verify its checksums before separately approving the first deployment.
 
-An operator must bootstrap once; service-scoped CI IAM cannot authorize first creation:
+An operator must bootstrap once; service-scoped CI IAM cannot authorize first creation.
+
+Before granting the deployer [Cloud Run Developer](https://docs.cloud.google.com/iam/docs/roles-permissions/run#run.developer)
+on this service, explicitly approve and record its included `run.routes.invoke`
+permission. The deployer can invoke the service from an allowed source without a
+separate Invoker role. Internal ingress and the Invoker IAM check still apply; this
+grant does not make the service public. If the deployer must have no invocation
+permission, skip this binding and submit a service-scoped custom deployment role
+without `run.routes.invoke` for review.
 
 ```bash
 gcloud run services replace tmp/uat-image-review/embedding-worker.yaml \
@@ -215,12 +223,8 @@ gcloud run services add-iam-policy-binding "$SERVICE" --project="$PROJECT_ID" \
 ```
 
 Require no allUsers/allAuthenticatedUsers binding and no disabled Invoker IAM check.
-The service-scoped Cloud Run Developer grant above also permits `run.routes.invoke`;
-explicitly approve that permission before applying it. Internal ingress still applies
-and the service does not become public. If deployer invocation is prohibited, use a
-reviewed narrower role with the required deployment permissions instead. Review
-inherited project invocation rights separately. Normal CI has no setIamPolicy grant
-and never changes invocation IAM.
+Review inherited project invocation rights separately. Normal CI has no setIamPolicy
+grant and never changes invocation IAM.
 
 ## Manual releases and verification
 
