@@ -89,7 +89,7 @@ Do not use a service-account key. Run from the repository root:
 set -euo pipefail
 PROJECT_ID=agentic-job-harvester-v2
 ADMIN_EMAIL=REPLACE_WITH_APPROVED_ADMIN_EMAIL
-unset GOOGLE_APPLICATION_CREDENTIALS GOOGLE_CREDENTIALS GOOGLE_OAUTH_ACCESS_TOKEN GOOGLE_BACKEND_CREDENTIALS GOOGLE_BACKEND_ACCESS_TOKEN GOOGLE_IMPERSONATE_SERVICE_ACCOUNT
+unset GOOGLE_APPLICATION_CREDENTIALS GOOGLE_CREDENTIALS GOOGLE_OAUTH_ACCESS_TOKEN GOOGLE_BACKEND_CREDENTIALS GOOGLE_BACKEND_ACCESS_TOKEN GOOGLE_BACKEND_IMPERSONATE_SERVICE_ACCOUNT GOOGLE_IMPERSONATE_SERVICE_ACCOUNT
 gcloud auth login "$ADMIN_EMAIL"
 gcloud config set project "$PROJECT_ID"
 gcloud auth application-default login "$ADMIN_EMAIL" --project="$PROJECT_ID"
@@ -109,13 +109,21 @@ bucket or creating state. When generating the lockfile initially, omit
 
 ## Supervised first plan and apply
 
-An administrator must separately verify that Artifact Registry and BigQuery APIs
-are enabled, or approve enabling them. The runbook also names Cloud Run and Vertex
-AI APIs for later deployment and inference. This root does not manage project
-services. Administrators must also approve the custom role, project-level
-job creation and custom-role bindings, two table grants, repository Writer, and
-Service Account User. Audit inherited IAM, authorized views, and dataset ACLs
-before claiming effective isolation. Do not infer absence from `PERMISSION_DENIED`.
+An administrator must verify that `artifactregistry.googleapis.com` and
+`bigquery.googleapis.com` appear in the enabled-service list for the fixed project
+before planning. The check below stops if listing fails or either API is missing;
+do not interpret an inventory error as a disabled API. If an API is missing, stop
+and obtain administrator approval for each exact API. Only then may an administrator
+replace `APPROVED_MISSING_API` with that name and run
+`gcloud services enable APPROVED_MISSING_API --project=agentic-job-harvester-v2`.
+Then rerun the enabled-service check before planning. The runbook also names
+`run.googleapis.com` and `aiplatform.googleapis.com` for later deployment and
+inference; verify and approve those separately before those stages. This root
+does not manage project services. Administrators must also approve the custom role,
+project-level job creation and custom-role bindings, two table grants, repository
+Writer, and Service Account User. Audit inherited IAM, authorized views, and
+dataset ACLs before claiming effective isolation. Do not infer absence from
+`PERMISSION_DENIED`.
 
 After state bucket bootstrap and approvals, from `infra/terraform`:
 
@@ -123,10 +131,17 @@ After state bucket bootstrap and approvals, from `infra/terraform`:
 set -euo pipefail
 PROJECT_ID=agentic-job-harvester-v2
 ADMIN_EMAIL=REPLACE_WITH_APPROVED_ADMIN_EMAIL
-unset GOOGLE_APPLICATION_CREDENTIALS GOOGLE_CREDENTIALS GOOGLE_OAUTH_ACCESS_TOKEN GOOGLE_BACKEND_CREDENTIALS GOOGLE_BACKEND_ACCESS_TOKEN GOOGLE_IMPERSONATE_SERVICE_ACCOUNT
+unset GOOGLE_APPLICATION_CREDENTIALS GOOGLE_CREDENTIALS GOOGLE_OAUTH_ACCESS_TOKEN GOOGLE_BACKEND_CREDENTIALS GOOGLE_BACKEND_ACCESS_TOKEN GOOGLE_BACKEND_IMPERSONATE_SERVICE_ACCOUNT GOOGLE_IMPERSONATE_SERVICE_ACCOUNT
 test "$(gcloud auth list --filter='status:ACTIVE' --format='value(account)')" = "$ADMIN_EMAIL"
 gcloud auth application-default login "$ADMIN_EMAIL" --project="$PROJECT_ID"
 test "$(gcloud projects describe agentic-job-harvester-v2 --format='value(projectNumber)')" = 697483422223
+ENABLED_APIS="$(gcloud services list --enabled --project="$PROJECT_ID" --format='value(config.name)')"
+for API in artifactregistry.googleapis.com bigquery.googleapis.com; do
+  if ! grep -Fxq "$API" <<< "$ENABLED_APIS"; then
+    echo "$API is not reported enabled; stop for administrator review." >&2
+    exit 1
+  fi
+done
 expect_absent() {
   local check_file
   check_file="$(mktemp)"
