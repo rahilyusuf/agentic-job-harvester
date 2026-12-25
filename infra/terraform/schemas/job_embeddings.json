@@ -1,0 +1,5 @@
+[
+  {"name":"job_id","type":"STRING","mode":"REQUIRED"},
+  {"name":"embedding","type":"FLOAT64","mode":"REPEATED"},
+  {"name":"embedded_at","type":"TIMESTAMP","mode":"REQUIRED"}
+]

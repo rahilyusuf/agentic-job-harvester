@@ -17,6 +17,12 @@ The existing Stage 2A successful manual authentication run is
 [46615175481](https://github.com/rahilyusuf/agentic-job-harvester/actions/runs/46615175481).
 It does not prove deployment permissions or worker behavior.
 
+Stage 2C declares the initial UAT infrastructure in [Terraform](../infra/terraform/README.md).
+That root is the provisioning path for the first apply. The manual creation commands
+below remain the Stage 2B reviewed reference and must not be run alongside Terraform;
+doing both would create name collisions and unmanaged IAM changes. No Terraform apply
+or live resource verification is established by the repository files.
+
 ## Prepare and review artifacts offline
 
 Install the hashed CI tools in an isolated Python 3.11 environment. Then run from
@@ -116,10 +122,12 @@ not prove the runtime has no other effective access. Do not claim historical
 isolation is live-verified until that audit succeeds. Do not execute negative data
 queries merely to validate this repository change.
 
-## Future one-time Cloud Shell configuration: approval required
+## Stage 2B manual Cloud Shell reference: superseded by Stage 2C Terraform
 
-These commands are a runbook, not an automatic setup script. Nothing here is run
-by the artifact generator. Use an administrator with sufficient permissions.
+These commands record the reviewed Stage 2B proposal, not an automatic setup script.
+Use the [Stage 2C Terraform procedure](../infra/terraform/README.md) for first
+provisioning. Do not execute this manual block after choosing Terraform ownership.
+Nothing here is run by the artifact generator.
 
 ```bash
 PROJECT_ID="agentic-job-harvester-v2"
@@ -146,8 +154,9 @@ PERMISSION_DENIED as a blocker, not absence. Create only after confirmed NOT_FOU
 review existing resources and custom roles before reuse. Never rerun Stage 2A setup
 to change a working provider. The earlier audit could not inspect registry or WIF IAM.
 
-Following separate artifact review and provisioning approval, run only absent-resource
-creation steps below. Stop on any error; partially completed provisioning needs review.
+The creation steps below record the Stage 2B manual proposal for reference only.
+Use the Stage 2C Terraform procedure for first provisioning. Do not execute this
+block alongside Terraform; partially completed provisioning needs review.
 
 ```bash
 set -euo pipefail
