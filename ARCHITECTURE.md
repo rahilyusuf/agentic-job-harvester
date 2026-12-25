@@ -347,6 +347,13 @@ end-to-end preference quality are **Unverified**. Analysis requests currently re
   embedding processing remain **Unverified** and separately approved; startup
   and revision readiness do not establish processing correctness. See the
   [Stage 2B runbook](docs/cloud-run-embedding-uat.md).
+- **Implemented source, Stage 2C Terraform declaration:**
+  [infra/terraform](infra/terraform/README.md) declares only the isolated UAT
+  repository, dataset with two reviewed tables, runtime service account, custom
+  prediction role, and additive grants from the Stage 2B runbook. The state bucket
+  is an administrator bootstrap outside this root. No Terraform apply, live
+  provisioning, effective IAM, image publication, or Cloud Run deployment is
+  verified by this declaration.
 - **Planned, not approved for implementation here:** Google ADK integration. Packages
   and comments do not establish use of `SequentialAgent`, `LoopAgent`, `ParallelAgent`,
   or `LlmAgent`. Retain current Python orchestration unless a separate migration is approved.

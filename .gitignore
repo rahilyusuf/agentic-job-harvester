@@ -134,13 +134,30 @@ sessions.db
 # gcloud SDK local config directories that may land in project roots
 .gcloud/
 
-# Terraform (if added later — infra/ contains Dockerfiles/cloudbuild.yaml today)
+# Terraform local state, provider cache, plans and credentials
 .terraform/
-.terraform.lock.hcl
 terraform.tfstate
 terraform.tfstate.backup
 terraform.tfstate.d/
-*.tfvars              # may contain secrets
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfplan.json
+tfplan
+plan.out
+*.plan
+*.plan.json
+*.tfbackend
+*.tfbackend.json
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+# Terraform variable files may contain secrets.
+*.tfvars
+*.tfvars.json
 !*.tfvars.example
 
 # Cloud Build local trigger results

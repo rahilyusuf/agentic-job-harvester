@@ -68,6 +68,10 @@ Generic n8n support is also Planned.
   calls. `tests/infra/test_embedding_worker_uat.py` exercises resource isolation,
   placeholder startup and actual worker SQL targets. The Stage 2B runbook is
   `docs/cloud-run-embedding-uat.md`; provisioning and deployment remain separately gated.
+- `infra/terraform/` declares the Stage 2C UAT repository, dataset/tables,
+  runtime identity, and reviewed additive IAM grants. Its GCS state bucket has a
+  separate administrator bootstrap in `infra/terraform/README.md`. The provider
+  lockfile pins checksums. No Cloud Run or Pub/Sub resources are declared.
 - `requirements-runtime.txt` is the hashed Linux/Python 3.11 runtime-only lock,
   constrained to CI package versions. The worker Dockerfile uses it and an amd64
   Python base digest, then copies only required packages. SQLGlot is CI-only.

@@ -1,0 +1,15 @@
+[
+  {"name":"job_id","type":"STRING","mode":"REQUIRED"},
+  {"name":"source","type":"STRING","mode":"REQUIRED"},
+  {"name":"scraped_at","type":"TIMESTAMP","mode":"REQUIRED"},
+  {"name":"job_url","type":"STRING","mode":"REQUIRED"},
+  {"name":"title","type":"STRING","mode":"REQUIRED"},
+  {"name":"company","type":"STRING","mode":"REQUIRED"},
+  {"name":"location","type":"STRING","mode":"NULLABLE"},
+  {"name":"description","type":"STRING","mode":"REQUIRED"},
+  {"name":"salary_raw","type":"STRING","mode":"NULLABLE"},
+  {"name":"employment_type_raw","type":"STRING","mode":"NULLABLE"},
+  {"name":"posted_at","type":"TIMESTAMP","mode":"NULLABLE"},
+  {"name":"status","type":"STRING","mode":"REQUIRED"},
+  {"name":"ats_platform","type":"STRING","mode":"NULLABLE"}
+]
