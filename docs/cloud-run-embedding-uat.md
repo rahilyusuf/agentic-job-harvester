@@ -2,26 +2,27 @@
 
 ## Current boundary
 
-Repository configuration is implemented; provisioning, image publication, deployment,
-effective cloud IAM, and live embedding processing remain **Unverified**. Repository
-implementation does not authorize any of those operations. Review generated artifacts
-first; approve provisioning and the first Cloud Run deployment separately.
+The operator reports Stage 2C provisioned, the deployment workflow successful, and
+`embedding-worker-uat-00002-dhp` ready in `us-central1` as of 2026-12-28.
+Effective cloud IAM and live embedding processing remain **Unverified** here. The
+historical first-deployment steps below are retained for reference; the current
+Stage 2D proposal is in the [Pub/Sub runbook](embedding-pubsub-uat.md).
 
 Fixed target: project `agentic-job-harvester-v2` (`697483422223`), region
 `us-central1`, service `embedding-worker-uat`, Docker repository `job-harvester-uat`,
 runtime `embedding-worker-uat@agentic-job-harvester-v2.iam.gserviceaccount.com`,
-dataset `job_intelligence_uat` in `US`. No Pub/Sub resources or connections are part
-of this stage. `job-embedding-queue-uat` is unused reserved configuration only.
+dataset `job_intelligence_uat` in `US`. Stage 2B did not create Pub/Sub resources;
+Stage 2D now declares them for independent review.
 
 The existing Stage 2A successful manual authentication run is
 [46615175481](https://github.com/rahilyusuf/agentic-job-harvester/actions/runs/46615175481).
 It does not prove deployment permissions or worker behavior.
 
-Stage 2C declares the initial UAT infrastructure in [Terraform](../infra/terraform/README.md).
-That root is the provisioning path for the first apply. The manual creation commands
-below remain the Stage 2B reviewed reference and must not be run alongside Terraform;
-doing both would create name collisions and unmanaged IAM changes. No Terraform apply
-or live resource verification is established by the repository files.
+Stage 2C declared the initial UAT infrastructure in
+[Terraform](../infra/terraform/README.md). The manual creation commands below remain
+the Stage 2B reviewed reference and must not be run alongside Terraform; doing both
+would create name collisions and unmanaged IAM changes. The operator's report is the
+current deployment evidence; repository files alone do not verify live resources.
 
 ## Prepare and review artifacts offline
 

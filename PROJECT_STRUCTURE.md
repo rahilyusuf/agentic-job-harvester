@@ -55,7 +55,8 @@ Generic n8n support is also Planned.
 - `.github/workflows/uat.yml` defines manual, dev-only WIF jobs behind the protected
   GitHub `uat` environment. `auth-only` is the default; Stage 2B adds explicit image
   publication and existing-service deployment choices. Privileged jobs alone can
-  request OIDC tokens. The workflow has not published or deployed Stage 2B resources.
+  request OIDC tokens. The operator reports a successful worker deployment and
+  ready UAT revision as of 2026-12-28; live embedding processing is unverified.
   `infra/setup_github_wif.sh` configures the dedicated pool/provider and service
   account with `--apply`, refusing existing target names. The operator runbook is
   `docs/gcp-workload-identity.md`. GitHub environment and branch protection were
@@ -69,9 +70,12 @@ Generic n8n support is also Planned.
   placeholder startup and actual worker SQL targets. The Stage 2B runbook is
   `docs/cloud-run-embedding-uat.md`; provisioning and deployment remain separately gated.
 - `infra/terraform/` declares the Stage 2C UAT repository, dataset/tables,
-  runtime identity, and reviewed additive IAM grants. Its GCS state bucket has a
-  separate administrator bootstrap in `infra/terraform/README.md`. The provider
-  lockfile pins checksums. No Cloud Run or Pub/Sub resources are declared.
+  runtime identity and IAM, plus Stage 2D UAT Pub/Sub resources in `pubsub.tf`.
+  `pubsub.tf` reads the deployed Cloud Run URL and adds service-scoped Invoker IAM;
+  it does not manage the Cloud Run service. The GCS state bucket has a separate
+  administrator bootstrap in `infra/terraform/README.md`; the provider lockfile
+  pins checksums. `docs/embedding-pubsub-uat.md` owns the supervised push/DLQ
+  verification procedure. Stage 2D remains a declaration pending live review.
 - `requirements-runtime.txt` is the hashed Linux/Python 3.11 runtime-only lock,
   constrained to CI package versions. The worker Dockerfile uses it and an amd64
   Python base digest, then copies only required packages. SQLGlot is CI-only.
