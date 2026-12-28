@@ -2,7 +2,9 @@
 
 This root is fixed to project `agentic-job-harvester-v2`. It declares the UAT Docker
 repository, `job_intelligence_uat` with exactly two worker tables, the runtime
-service account, and the additive IAM grants in the [Stage 2B runbook](../../docs/cloud-run-embedding-uat.md).
+service account, the additive IAM grants in the
+[Stage 2B runbook](../../docs/cloud-run-embedding-uat.md), and a deployer project
+metadata lookup grant.
 It does not manage historical resources, WIF, the existing deployer account,
 Cloud Run, Pub/Sub, APIs, or a vector index. The first Cloud Run deployment still
 needs an immutable image digest and the reviewed [manifest](../uat/embedding-worker.yaml).
@@ -121,8 +123,9 @@ Then rerun the enabled-service check before planning. The runbook also names
 inference; verify and approve those separately before those stages. This root
 does not manage project services. Administrators must also approve the custom role,
 project-level job creation and custom-role bindings, two table grants, repository
-Writer, and Service Account User. Audit inherited IAM, authorized views, and
-dataset ACLs before claiming effective isolation. Do not infer absence from
+Writer, Service Account User, and the deployer project lookup grant. Audit
+inherited IAM, authorized views, and dataset ACLs before claiming effective
+isolation. Do not infer absence from
 `PERMISSION_DENIED`.
 
 After state bucket bootstrap and approvals, from `infra/terraform`:
@@ -168,6 +171,9 @@ expect_absent gcloud iam service-accounts describe embedding-worker-uat@agentic-
 expect_absent gcloud iam roles describe uatEmbeddingPredictor --project=agentic-job-harvester-v2
 EXISTING_ROLES="$(gcloud iam roles list --project=agentic-job-harvester-v2 --show-deleted --filter='name:uatEmbeddingPredictor' --format='value(name)')"
 test -z "$EXISTING_ROLES"
+expect_absent gcloud iam roles describe uatDeployerProjectLookup --project=agentic-job-harvester-v2
+EXISTING_LOOKUP_ROLES="$(gcloud iam roles list --project=agentic-job-harvester-v2 --show-deleted --filter='name:uatDeployerProjectLookup' --format='value(name)')"
+test -z "$EXISTING_LOOKUP_ROLES"
 gcloud iam service-accounts describe github-uat-deployer@agentic-job-harvester-v2.iam.gserviceaccount.com --project=agentic-job-harvester-v2
 gcloud iam service-accounts get-iam-policy github-uat-deployer@agentic-job-harvester-v2.iam.gserviceaccount.com --project=agentic-job-harvester-v2
 gcloud iam workload-identity-pools providers describe github-dev --project=agentic-job-harvester-v2 --location=global --workload-identity-pool=github-uat
@@ -181,7 +187,7 @@ terraform plan -out="$PLAN"
 terraform show "$PLAN"
 terraform show -json "$PLAN" | jq -r '.resource_changes[] | select(.mode == "managed") | [.address, (.change.actions | join(","))] | @tsv'
 terraform show -json "$PLAN" | jq -e '[.resource_changes[] | select(.mode == "managed" and .change.actions != ["create"])] | length == 0'
-terraform show -json "$PLAN" | jq -e '[.resource_changes[] | select(.mode == "managed" and .change.actions == ["create"])] | length == 12'
+terraform show -json "$PLAN" | jq -e '[.resource_changes[] | select(.mode == "managed" and .change.actions == ["create"])] | length == 14'
 EXPECTED_ADDRESSES=../../tmp/stage2c-expected-addresses.txt
 ACTUAL_ADDRESSES=../../tmp/stage2c-actual-addresses.txt
 cat > "$EXPECTED_ADDRESSES" <<'EOF'
@@ -191,10 +197,12 @@ google_bigquery_table.raw_job_postings
 google_bigquery_table.job_embeddings
 google_service_account.runtime
 google_project_iam_custom_role.uat_embedding_predictor
+google_project_iam_custom_role.uat_deployer_project_lookup
 google_project_iam_member.runtime_bigquery_job_user
 google_bigquery_table_iam_member.runtime_raw_editor
 google_bigquery_table_iam_member.runtime_embeddings_editor
 google_project_iam_member.runtime_predictor
+google_project_iam_member.deployer_project_lookup
 google_artifact_registry_repository_iam_member.deployer_writer
 google_service_account_iam_member.deployer_runtime_user
 EOF
@@ -202,12 +210,12 @@ sort "$EXPECTED_ADDRESSES" > "$EXPECTED_ADDRESSES.sorted"
 terraform show -json "$PLAN" | jq -r '.resource_changes[] | select(.mode == "managed") | .address' | sort > "$ACTUAL_ADDRESSES"
 diff -u "$EXPECTED_ADDRESSES.sorted" "$ACTUAL_ADDRESSES"
 # Only after human approval of this exact saved plan:
-read -r -p 'Type APPROVE-STAGE2C-12-CREATES after reviewing the exact targets and grants: ' APPROVAL
-test "$APPROVAL" = APPROVE-STAGE2C-12-CREATES
+read -r -p 'Type APPROVE-STAGE2C-14-CREATES after reviewing the exact targets and grants: ' APPROVAL
+test "$APPROVAL" = APPROVE-STAGE2C-14-CREATES
 terraform apply "$PLAN"
 ```
 
-Expected: **12 creates; zero updates, replacements, or deletes**:
+Expected for a first apply: **14 creates; zero updates, replacements, or deletes**:
 
 ```text
 google_artifact_registry_repository.uat
@@ -216,13 +224,19 @@ google_bigquery_table.raw_job_postings
 google_bigquery_table.job_embeddings
 google_service_account.runtime
 google_project_iam_custom_role.uat_embedding_predictor
+google_project_iam_custom_role.uat_deployer_project_lookup
 google_project_iam_member.runtime_bigquery_job_user
 google_bigquery_table_iam_member.runtime_raw_editor
 google_bigquery_table_iam_member.runtime_embeddings_editor
 google_project_iam_member.runtime_predictor
+google_project_iam_member.deployer_project_lookup
 google_artifact_registry_repository_iam_member.deployer_writer
 google_service_account_iam_member.deployer_runtime_user
 ```
+
+If the original twelve resources are already in Terraform state, do not run the
+first-apply block. Plan against that state and review only the two new lookup role
+addresses as creates before any separately approved apply.
 
 The deployer data source should read the existing identity. Reject any unexpected
 target or action, including every update, replacement, and deletion. Name
@@ -247,11 +261,13 @@ separate approval. This stage grants no Cloud Run role.
 | `job_embeddings` | Storage and queries after loading | Embedding loss; destroy blocked |
 | Runtime service account | IAM API use has no direct charge | Identity disruption; Terraform destroy blocked |
 | `uatEmbeddingPredictor` custom role | No direct IAM charge; later Vertex predictions are billed | Prediction permission disruption; Terraform destroy blocked |
+| `uatDeployerProjectLookup` custom role | No direct IAM charge | Deployer loses project metadata lookup if removed; Terraform destroy blocked |
 | Runtime project `bigquery.jobUser` member | No direct IAM charge; future queries are billed | Worker cannot create query jobs if removed |
 | Runtime raw-table `bigquery.dataEditor` member | No direct IAM charge | Worker cannot read or update UAT raw rows if removed |
 | Runtime embeddings-table `bigquery.dataEditor` member | No direct IAM charge | Worker cannot merge UAT embeddings if removed |
 | Runtime project custom-role member | No direct IAM charge; future inference is billed | Worker cannot call Vertex prediction if removed |
 | Deployer repository `artifactregistry.writer` member | No direct IAM charge; stored images are billed | GitHub workflow cannot push images if removed |
+| Deployer project lookup member | No direct IAM charge | Deployer cannot read project metadata if removed |
 | Deployer runtime `iam.serviceAccountUser` member | No direct IAM charge | GitHub workflow cannot deploy using this runtime identity if removed |
 
 Check current [Cloud Storage](https://cloud.google.com/storage/pricing),

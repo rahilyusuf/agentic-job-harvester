@@ -39,6 +39,28 @@ resource "google_project_iam_member" "runtime_predictor" {
   member  = google_service_account.runtime.member
 }
 
+resource "google_project_iam_custom_role" "uat_deployer_project_lookup" {
+  project     = local.project_id
+  role_id     = "uatDeployerProjectLookup"
+  title       = "UAT deployer project metadata reader"
+  description = "Allows the UAT deployment CLI to resolve project metadata."
+  stage       = "GA"
+
+  permissions = [
+    "resourcemanager.projects.get"
+  ]
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "google_project_iam_member" "deployer_project_lookup" {
+  project = local.project_id
+  role    = google_project_iam_custom_role.uat_deployer_project_lookup.name
+  member  = data.google_service_account.deployer.member
+}
+
 resource "google_artifact_registry_repository_iam_member" "deployer_writer" {
   project    = local.project_id
   location   = google_artifact_registry_repository.uat.location
