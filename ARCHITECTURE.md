@@ -343,18 +343,35 @@ end-to-end preference quality are **Unverified**. Analysis requests currently re
   placeholder startup and the infrastructure authentication boundary. The canonical
   embedding DDL uses ARRAY<FLOAT64> without invalid column-level NOT NULL; the
   application still enforces 768 finite values. No business logic or shared settings
-  resolution changed. UAT provisioning, effective IAM, deployments and actual
-  embedding processing remain **Unverified** and separately approved; startup
-  and revision readiness do not establish processing correctness. See the
+  resolution changed. The operator reports Stage 2C provisioned and a ready
+  `embedding-worker-uat` revision `embedding-worker-uat-00002-dhp` in
+  `us-central1` as of 2026-12-28. This report is not independent evidence of
+  effective IAM or embedding processing; startup and revision readiness do not
+  establish processing correctness. See the
   [Stage 2B runbook](docs/cloud-run-embedding-uat.md).
 - **Implemented source, Stage 2C Terraform declaration:**
-  [infra/terraform](infra/terraform/README.md) declares only the isolated UAT
-  repository, dataset with two reviewed tables, runtime service account, custom
-  prediction role, additive grants from the Stage 2B runbook, and the deployer's
-  single-permission project metadata lookup role and grant. The state bucket
-  is an administrator bootstrap outside this root. No Terraform apply, live
-  provisioning, effective IAM, image publication, or Cloud Run deployment is
-  verified by this declaration.
+  The Stage 2C portion of [infra/terraform](infra/terraform/README.md) declares
+  the isolated UAT repository, dataset with two reviewed tables, runtime service
+  account, custom prediction role, additive grants from the Stage 2B runbook,
+  and the deployer's single-permission project metadata lookup role and grant.
+  The state bucket is an administrator bootstrap outside this root. The operator
+  reports Stage 2C provisioned and the workflow deployment successful; the
+  declaration alone does not verify effective IAM or the live state.
+- **Implemented source, Stage 2D Terraform declaration; live state Unverified:**
+  [pubsub.tf](infra/terraform/pubsub.tf) adds a UAT embedding topic, authenticated
+  push subscription, dedicated push identity, dead-letter topic and pull
+  subscription. It reads the existing Cloud Run service URL and grants Invoker on
+  that service, token creation on only the push identity, and dead-letter
+  forwarding permissions on only the UAT topic/source subscription. Pub/Sub sends
+  the standard wrapped request to `/` with an OIDC audience equal to the service's
+  default `run.app` URL. The push acknowledgment deadline is 310 seconds against
+  Cloud Run's 300-second request timeout; retries back off from 10 to 600 seconds,
+  and dead lettering is requested after approximately five failed deliveries.
+  Unacknowledged messages are retained for seven days; subscriptions never expire
+  from inactivity. The [Stage 2D runbook](docs/embedding-pubsub-uat.md) defines
+  supervised verification. No cloud plan/apply, message publication or live worker
+  processing is evidenced by the declaration. Legacy processing still has
+  concurrent-delivery and crash windows and provides no exactly-once guarantee.
 - **Planned, not approved for implementation here:** Google ADK integration. Packages
   and comments do not establish use of `SequentialAgent`, `LoopAgent`, `ParallelAgent`,
   or `LlmAgent`. Retain current Python orchestration unless a separate migration is approved.
@@ -362,8 +379,9 @@ end-to-end preference quality are **Unverified**. Analysis requests currently re
   typed preference/tool contracts and complete reflection evidence.
 - **Planned:** evaluate native indexed retrieval against exact ranking with measured
   recall/cost/latency; do not assume an index is used by `ML.DISTANCE`.
-- **Unverified:** cloud IAM, Pub/Sub push identity, schedules, live indexes/schemas,
-  deployment health, budget/rate enforcement, and SDK versions.
+- **Unverified:** effective cloud IAM, UAT Pub/Sub push delivery, schedules, live
+  indexes/schemas, end-to-end embedding processing, budget/rate enforcement, and
+  SDK versions.
 
 Decision details, exact affected files, dependencies, regression risks, and security
 work are maintained in the [remediation backlog](.agents/rules/remediation-backlog.md).

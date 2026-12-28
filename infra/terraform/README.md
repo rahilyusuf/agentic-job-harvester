@@ -1,13 +1,14 @@
-# Stage 2C UAT infrastructure
+# UAT infrastructure: Stage 2C and Stage 2D
 
-This root is fixed to project `agentic-job-harvester-v2`. It declares the UAT Docker
-repository, `job_intelligence_uat` with exactly two worker tables, the runtime
+This root is fixed to project `agentic-job-harvester-v2`. Stage 2C declares the UAT
+Docker repository, `job_intelligence_uat` with exactly two worker tables, the runtime
 service account, the additive IAM grants in the
 [Stage 2B runbook](../../docs/cloud-run-embedding-uat.md), and a deployer project
-metadata lookup grant.
-It does not manage historical resources, WIF, the existing deployer account,
-Cloud Run, Pub/Sub, APIs, or a vector index. The first Cloud Run deployment still
-needs an immutable image digest and the reviewed [manifest](../uat/embedding-worker.yaml).
+metadata lookup grant. Stage 2D adds the isolated UAT Pub/Sub resources in
+[pubsub.tf](pubsub.tf). The operator reports Stage 2C provisioned and the worker
+ready on revision `embedding-worker-uat-00002-dhp` as of 2026-12-28. This root does
+not manage historical resources, WIF, the existing deployer account, Cloud Run
+service lifecycle, APIs, a vector index, or the publication ledger.
 
 The earlier runbook includes imperative GCP creation commands; running them after
 Terraform would create name collisions or grants outside this state. Its
@@ -23,6 +24,82 @@ daily `scraped_at` partitioning, 365-day partition expiry, no required partition
 filter, and `status, company` clustering. The embeddings table retains `job_id`
 clustering and no partition or index. Review both SQL files and the Stage 2B
 generator allowlist before changing these Terraform schemas.
+
+## Stage 2D Pub/Sub proposal
+
+The new source topic `job-embedding-queue-uat` has one authenticated push
+subscription, `job-embedding-push-uat`. A data source reads the existing
+`embedding-worker-uat` service and uses its default HTTPS `run.app` URL with `/` as
+the push endpoint. The OIDC audience is the service URL without `/`. There is no
+payload unwrapping; the worker receives the standard Pub/Sub JSON envelope. The
+`pubsub-push-uat` identity gets `roles/run.invoker` on this Cloud Run service only.
+The Pub/Sub service agent gets `roles/iam.serviceAccountOpenIdTokenCreator` on that push
+identity only. Google documents `iam.serviceAccounts.getOpenIdToken` as required;
+the service agent may already inherit it, but this explicit narrow binding makes
+token generation independent of an unverified inherited role. Audit the inherited
+role before apply and omit the proposed binding if an approved review concludes it
+is redundant. The grant cannot mint OAuth access tokens or sign arbitrary data;
+no project-wide Token Creator role is proposed.
+
+The dead-letter topic `job-embedding-dlq-uat` has a pull subscription
+`job-embedding-dlq-sub-uat` for operator triage. The Pub/Sub service agent gets
+`roles/pubsub.publisher` on that topic and `roles/pubsub.subscriber` on the source
+push subscription. These additive member bindings allow forwarding and source
+acknowledgment; they grant no application publisher role. The source subscription
+follows the push identity, Invoker, token, DLQ topic Publisher, and DLQ subscription
+in the Terraform graph. Its own Subscriber binding must follow its creation; publish
+nothing until the whole apply and IAM review finish.
+
+The 310-second push acknowledgment deadline is also Pub/Sub's HTTP request timeout;
+it exceeds Cloud Run's existing 300-second timeout by 10 seconds, avoiding a normal
+request timing out at Pub/Sub first. A 10–600 second exponential retry backoff
+limits rapid repeated Vertex/BigQuery calls; Pub/Sub push backoff may further delay
+delivery. Five delivery attempts is a best-effort DLQ threshold, not an exact count.
+Both subscriptions explicitly retain unacknowledged messages for seven days and
+never expire for inactivity (`ttl = ""`); acknowledged messages are not retained.
+Topic-level retention is not enabled, so acknowledged source messages are not
+kept for replay at the topic.
+The DLQ pull deadline is 60 seconds for supervised triage. These settings do not
+provide exactly-once processing in the legacy worker.
+
+Before a later supervised plan, an administrator must verify `pubsub.googleapis.com`
+and `run.googleapis.com` are enabled, the fixed project number is `697483422223`,
+the named UAT topics/subscriptions/push identity are absent, and the existing Cloud
+Run service URL, internal ingress, Invoker check, runtime identity and 300-second
+timeout are as reviewed. Confirm the Pub/Sub service agent exists before binding
+its IAM members; if it is absent, stop for administrator review of service identity
+creation. Inventory errors are blockers, not evidence of absence.
+The apply principal needs Pub/Sub topic/subscription and IAM management permissions,
+Cloud Run service IAM policy access, and effective `iam.serviceAccounts.actAs` on
+`pubsub-push-uat` to create or update an authenticated push subscription. Because
+the identity does not exist before this change, an administrator can use existing
+effective authority for the first apply, or separately bootstrap the identity and
+an account-scoped `actAs` grant before completing the remaining resources. Review
+any out-of-band bootstrap against Terraform state; do not create a project-wide
+`actAs` grant for this stage. Remove a temporary account-scoped grant afterward.
+The GitHub deployer and worker runtime receive no new permissions.
+
+With Stage 2C resources already in the same Terraform state, the expected Stage 2D
+plan is **nine creates and zero updates, replacements or deletes**:
+
+```text
+google_pubsub_topic.embedding_uat
+google_pubsub_topic.embedding_dlq_uat
+google_service_account.pubsub_push_uat
+google_service_account_iam_member.pubsub_push_oidc_creator
+google_cloud_run_service_iam_member.pubsub_push_invoker
+google_pubsub_topic_iam_member.dlq_service_agent_publisher
+google_pubsub_subscription.embedding_dlq_uat
+google_pubsub_subscription.embedding_push_uat
+google_pubsub_subscription_iam_member.source_service_agent_subscriber
+```
+
+`data.google_project.uat` and `data.google_cloud_run_service.embedding_worker_uat`
+are reads, not managed creates. Review a later saved plan against the list above;
+reject a missing/different service URL, project number, IAM member, resource name,
+or any action on Stage 2C/historical resources. Cloud plan/apply is outside this
+repository change. The [Stage 2D runbook](../../docs/embedding-pubsub-uat.md)
+contains the supervised live verification procedure.
 
 ## Separate state bucket bootstrap
 
@@ -109,7 +186,11 @@ bucket or creating state. When generating the lockfile initially, omit
 `-lockfile=readonly` once, review the result, then use it for later runs. Keep
 `.terraform/`, state, credentials, and generated plans out of Git.
 
-## Supervised first plan and apply
+## Historical Stage 2C first plan and apply
+
+The following first-apply example records the Stage 2C review gate. Stage 2C is
+operator-reported provisioned; do not run this example for Stage 2D. A later Stage
+2D plan must use the existing state and the nine-create inventory above.
 
 An administrator must verify that `artifactregistry.googleapis.com` and
 `bigquery.googleapis.com` appear in the enabled-service list for the fixed project
@@ -246,9 +327,10 @@ saved plan is local and ignored by Git. `prevent_destroy` and BigQuery
 `deletion_protection` guard Terraform deletion, but do not prevent out-of-band
 actions or the reviewed 365-day raw partition expiration.
 
-The runbook defers service-scoped `roles/run.developer` until a digest-pinned
+The Stage 2C runbook defers service-scoped `roles/run.developer` until a digest-pinned
 Cloud Run service exists and its included `run.routes.invoke` permission receives
-separate approval. This stage grants no Cloud Run role.
+separate approval. Stage 2C granted no Cloud Run role; Stage 2D proposes only
+service-scoped Invoker for its push identity.
 
 ## Cost and deletion risk
 
@@ -269,8 +351,13 @@ separate approval. This stage grants no Cloud Run role.
 | Deployer repository `artifactregistry.writer` member | No direct IAM charge; stored images are billed | GitHub workflow cannot push images if removed |
 | Deployer project lookup member | No direct IAM charge | Deployer cannot read project metadata if removed |
 | Deployer runtime `iam.serviceAccountUser` member | No direct IAM charge | GitHub workflow cannot deploy using this runtime identity if removed |
+| UAT Pub/Sub topics and subscriptions | Publish/delivery throughput, retained unacknowledged bytes older than 24 hours, and possible regional data transfer | Backlog or DLQ evidence loss; Terraform destroy blocked |
+| Push identity and four narrow IAM members | No direct IAM charge; delivered requests can incur Cloud Run, BigQuery and Vertex costs | Push auth or DLQ forwarding stops if removed |
 
 Check current [Cloud Storage](https://cloud.google.com/storage/pricing),
 [Artifact Registry](https://cloud.google.com/artifact-registry/pricing),
 [BigQuery](https://cloud.google.com/bigquery/pricing), and
-[IAM](https://cloud.google.com/iam/pricing) prices before approval.
+[IAM](https://cloud.google.com/iam/pricing),
+[Pub/Sub](https://cloud.google.com/pubsub/pricing),
+[Cloud Run](https://cloud.google.com/run/pricing), and
+[Vertex AI](https://cloud.google.com/vertex-ai/pricing) prices before approval.
