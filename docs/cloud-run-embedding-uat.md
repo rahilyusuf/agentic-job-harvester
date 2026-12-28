@@ -115,6 +115,9 @@ and explicitly approve this invocation permission with the service-scoped deploy
 It gets no project-wide Cloud Run role, application data role, Secret Accessor,
 Editor, Owner, or new Token Creator grant. The same-project Cloud Run service agent
 retrieves images; the runtime does not need Artifact Registry access.
+The [Stage 2C Terraform root](../infra/terraform/README.md) also declares a
+project-level custom role with only `resourcemanager.projects.get` for the existing
+GitHub deployer to resolve project metadata; it grants no application data access.
 
 Before approval, an administrator must inspect inherited roles, groups, conditional
 bindings, authorized views and dataset/table ACLs. Generated narrow grants alone do

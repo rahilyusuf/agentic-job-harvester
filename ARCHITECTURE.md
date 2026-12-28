@@ -350,7 +350,8 @@ end-to-end preference quality are **Unverified**. Analysis requests currently re
 - **Implemented source, Stage 2C Terraform declaration:**
   [infra/terraform](infra/terraform/README.md) declares only the isolated UAT
   repository, dataset with two reviewed tables, runtime service account, custom
-  prediction role, and additive grants from the Stage 2B runbook. The state bucket
+  prediction role, additive grants from the Stage 2B runbook, and the deployer's
+  single-permission project metadata lookup role and grant. The state bucket
   is an administrator bootstrap outside this root. No Terraform apply, live
   provisioning, effective IAM, image publication, or Cloud Run deployment is
   verified by this declaration.
