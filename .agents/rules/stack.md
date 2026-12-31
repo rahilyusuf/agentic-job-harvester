@@ -28,4 +28,7 @@ the reduced environment.
 
 Images use digest-pinned Python 3.11 slim, hashed runtime installs and selective
 source copies. A lock or Dockerfile alone does not prove build, size, startup or
-runtime permissions. See [the UAT runbook](../../docs/cloud-run-embedding-uat.md).
+runtime permissions. Local Docker build, size and container smoke evidence is in
+[the Stage 2E.1 review](../../docs/stage2e-ingestion-cleanup-review.md#local-docker-verification-2026-12-31).
+See [the UAT runbook](../../docs/cloud-run-embedding-uat.md) for separate live
+deployment evidence.

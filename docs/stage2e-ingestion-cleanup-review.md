@@ -73,14 +73,7 @@ serious Ruff gate and GitHub Actions `actionlint` check passed.
 that disposable Windows environment; the Linux lock correctly excludes it.
 Both source payloads imported from isolated directories with no `devtools`, agents
 or scripts. The isolated worker completed lifespan startup with no legacy secrets.
-The Dockerfiles specify `USER appuser` and selective copies, but this is static
-evidence, not proof of running container UID.
-
-The local Docker Desktop process started, but its Linux engine pipe was absent;
-the Docker service could not be started and WSL access was denied. Therefore neither
-image could be built or container smoke-tested here. **Actual image sizes before
-and after are unavailable.** This is an outstanding acceptance gate, not an
-estimated size reduction.
+The later container verification below confirmed the Dockerfile runtime controls.
 
 ## Regression risks and later acceptance
 
@@ -99,22 +92,47 @@ under the guarded offline suite. The complete follow-up Python 3.11 run passed
 forbidden dependency attempts**. The build-only workflow passed `actionlint` but
 was not executed.
 
-The local Docker Linux engine is still unavailable: the Desktop pipe is absent,
-the service cannot be started under this session, and WSL reports access denied.
-The manual [build-only workflow](../.github/workflows/docker-verify.yml) is a
-reviewable proposal. It has no cloud authentication, image push or deployment;
-it builds both Linux images, smoke-checks health, non-root UID, `pip check` and
-source isolation, then records actual image sizes in the run summary. It was not
-executed in this phase, so the container and image-size gates remain open.
+### Local Docker verification (2026-12-31)
+
+The current working tree at `86ff428c4e48d0d6cff62d5d082f54d76db2274c`
+included eight staged cleanup follow-up files and no unstaged or untracked files
+when the builds started. Docker Desktop's `desktop-linux` context connected to a
+Linux x86_64 engine (Docker Server 29.10.2). Both Dockerfiles built successfully
+for `linux/amd64` from this working tree. The existing comparison image was
+preserved. Sizes below use the same `docker image inspect .Size` metric: image
+bytes before storage compression, including layers shared with other images.
+
+| Image | Image ID | Size (bytes) | Size (MiB) |
+|---|---|---:|---:|
+| Existing `embedding-worker-uat:local` | `sha256:5654320f155440fa8f09ecb30977723b892efd4b3c85e5b373694a13024733d7` | 1,414,871,840 | 1,349.33 |
+| Cleaned `stage2e-worker:verify-86ff428-20261231` | `sha256:d93808bdcc4c87485db7ce696d8099f9b57712a0928a6f7c719271d8f143ab6d` | 567,286,764 | 541.01 |
+| Cleaned `stage2e-receiver:verify-86ff428-20261231` | `sha256:285eca78fc3af29fa93fb4295fd6fd01c9864d0d27bfd38043f2f3d40b91c277` | 567,378,613 | 541.09 |
+
+The cleaned worker is 847,585,076 bytes (59.9%) smaller than the preserved
+worker comparison image by this metric. Both new containers started with
+`--network none` and only dummy local environment values. The worker required
+no Apify or intelligence credentials. Health checks returned `{"status":"ok"}`
+for both services. Runtime UID was 1000, with `appuser` set in each image.
+`python -m pip check` reported no broken requirements in either container.
+Installed distributions matched all 55 runtime lock packages plus only the three
+base image tools (`pip`, `setuptools`, `wheel`): 58 distributions per image.
+LiteLLM, Instructor, Langfuse, Google ADK, E2B, Firestore, Telegram, NumPy and
+CI-only packages were absent. The worker image omitted receiver and normalizer
+sources; the receiver image omitted gateway and worker sources. Neither contained
+tests, devtools, scripts, local input data, agent instructions or credential files.
+Both verification containers were removed after checking their exact IDs; all
+three image tags remain. No Apify endpoint was called and no cloud command,
+authentication, image push or deployment was performed. The
+[build-only workflow](../.github/workflows/docker-verify.yml) uses the same smoke
+logic and passed `actionlint`, but was not run on GitHub Actions.
 
 1. The first later UAT deployment must see either exact reviewed legacy metadata
    or exact new metadata before replace, and exact new metadata afterward. Remove
    legacy precheck compatibility only after successful new-only live metadata
    verification. The workflow's other safety checks remain mandatory.
-2. Run both Docker builds and container smoke tests on a working Linux engine,
-   confirm `USER appuser` at runtime, source isolation, `pip check`, worker startup
-   without irrelevant credentials, and record actual image sizes. This local gate
-   is still open.
+2. The local Docker build and smoke gate is complete as recorded above. A future
+   GitHub Actions build-only run can independently reproduce it without cloud
+   authentication or deployment.
 3. Keep the publication ledger disabled until a separately approved live validation
    and rollout. Reconciliation authentication, SQL safety and effective cloud IAM
    remain backlog findings; this cleanup does not claim to fix them.

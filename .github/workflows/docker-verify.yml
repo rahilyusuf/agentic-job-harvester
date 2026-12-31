@@ -1,6 +1,9 @@
-name: Stage 2E.1 images (build only)
+name: Docker Verification
 
 on:
+  pull_request:
+    branches:
+      - dev
   workflow_dispatch:
 
 permissions:
