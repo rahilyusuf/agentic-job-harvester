@@ -204,10 +204,6 @@ def test_aborted_setting_environment_parsing(monkeypatch, value, expected):
         return Settings(
             _env_file=None,
             gcp_project_id="test-project",
-            litellm_proxy_base_url="http://localhost:4000",
-            litellm_proxy_api_key="dummy",
-            telegram_bot_token="dummy",
-            e2b_api_key="dummy",
             apify_api_token="dummy",
         )
     with patch("config.settings._fetch_secret", side_effect=AssertionError("No secret calls")):

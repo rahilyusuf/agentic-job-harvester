@@ -119,50 +119,6 @@ async def test_unsafe_metadata_fails_closed(metadata, case):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "outcome", [[], [{"index": 0, "errors": [{"reason": "invalid"}]}], TimeoutError("uncertain")]
-)
-async def test_actual_repository_once_path_without_secret_or_retry(metadata, monkeypatch, outcome):
-    import repositories.raw_jobs_repo as module
-    from devtools.dependencies import load_fixture
-    from services.normalizers.batch import normalize_batch
-
-    def forbidden():
-        pytest.fail("Production settings were resolved")
-
-    monkeypatch.setattr(module, "get_settings", forbidden)
-    client = metadata[0]
-    client.query_and_wait.return_value = []
-    if isinstance(outcome, Exception):
-        client.insert_rows_json.side_effect = outcome
-    else:
-        client.insert_rows_json.return_value = outcome
-    jobs = normalize_batch(load_fixture()).jobs[:3]
-    adapter = GoogleCloudOperations()
-    if outcome:
-        with pytest.raises((RuntimeError, TimeoutError)):
-            await adapter.insert_once(jobs)
-    else:
-        assert await adapter.insert_once(jobs) == [job.job_id for job in jobs]
-    client.insert_rows_json.assert_called_once()
-    assert client.insert_rows_json.call_args.kwargs == {"retry": None}
-    assert client.insert_rows_json.call_args.args[0] == f"{PROJECT}.{DATASET}.{TABLE}"
-    assert len(client.insert_rows_json.call_args.args[1]) == 3
-
-
-@pytest.mark.asyncio
-async def test_actual_production_publisher_is_used(metadata):
-    publisher = metadata[1]
-    publisher.topic_path.return_value = f"projects/{PROJECT}/topics/{TOPIC}"
-    publisher.publish.return_value.result.return_value = "ack-message-id"
-    assert await GoogleCloudOperations().publish(["confirmed-job"]) == (1, 0)
-    publisher.publish.assert_called_once_with(
-        f"projects/{PROJECT}/topics/{TOPIC}",
-        b'{"job_id": "confirmed-job"}',
-    )
-
-
-@pytest.mark.asyncio
 async def test_production_repository_retry_policy_is_preserved(metadata, monkeypatch):
     from devtools.dependencies import load_fixture
     from repositories.raw_jobs_repo import RawJobRepository

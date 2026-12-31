@@ -52,7 +52,6 @@ def _make_settings(**overrides: Any):  # type: ignore[return]
 
     base: dict[str, Any] = {
         "gcp_project_id": "test-project",
-        "litellm_proxy_base_url": "http://localhost:4000",
         "apify_webhook_secret": "",           # skip HMAC in dev
         "apify_api_token": "test-apify-token",
         "pubsub_embedding_topic": "test-topic",

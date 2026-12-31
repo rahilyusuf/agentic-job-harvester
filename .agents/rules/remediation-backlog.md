@@ -1,5 +1,17 @@
 # Remediation backlog — unresolved findings and decisions
 
+## Stage 2E.1 status (2026-12-30)
+
+The entries below are a historical review record from the former combined
+intelligence repository. References to removed agents, tooling and tracing are
+recoverable through Git and do not describe the current ingestion source. The
+ingestion findings remain open where applicable: S-1 (reconciliation authentication),
+S-3 (SQL identifier/value safety), S-11 (effective ingress/IAM and secret behavior),
+I-2 (concurrent identity and partial writes) and I-7 (blocking SDK work). Publication
+ledger live behavior is unverified. The user approved direct Vertex embeddings, so
+A-1's proxy-routing decision is superseded for this ingestion repository. No cloud
+remediation, deployment or live validation was performed by this cleanup.
+
 Informational review record as of 2026-11-14. This file does not override requirements,
 waive controls, approve migrations, or authorize implementation. Phase 1 changes only
 documentation; none of the findings below is closed by rewriting instructions.
@@ -50,7 +62,7 @@ vector provenance/refresh, legacy concurrency, blocking I/O, ingress IAM or A-1 
 
 | ID | Exact affected files | Decision / dependencies | Regression risk |
 |---|---|---|---|
-| A-1 | `gateway/client.py`, `gateway/litellm_config.yaml`, `config/settings.py`, `ARCHITECTURE.md` | Decide how to close the direct Vertex embedding deviation from G-1. Proxy target remains required; any alternative requires explicit approval. Preserve model/provider, 768 dimensions, input/task semantics, data compatibility, privacy and region behavior. Verify chat proxy routing independently. | High if routing/vector semantics change; no silent provider switch or backfill. |
+| A-1 (superseded for ingestion) | `gateway/client.py`, `config/settings.py`, `ARCHITECTURE.md` | Direct Vertex embedding was approved for ingestion in Stage 2E.1. Preserve model, 768 dimensions, input, prediction API and region. | High if embedding semantics change; no silent model switch or backfill. |
 | A-2 | `orchestration/pipeline.py`, `agents/base.py`, `agents/research_agent.py`, `requirements.txt`, `ARCHITECTURE.md` | Decide whether an ADK migration is justified. Historical intent/packages are not approval. Current Python orchestration remains the baseline. | High topology, model-call and schema enforcement risk. |
 | A-3 | `repositories/embeddings_repo.py`, `retrieval/vector_matcher.py`, `sql/job_embeddings.sql`, `ARCHITECTURE.md` | Evaluate indexed retrieval versus current exact ranking using measured recall, latency, cost and index readiness. | Medium/high candidate changes; no presumed index usage. |
 | A-4 | `orchestration/hitl_controller.py`, `orchestration/pipeline.py`, `repositories/interfaces.py`, `infra/cloudbuild.yaml`, `ARCHITECTURE.md` | Design a dedicated Tier 2 consumer, durable result storage, failure/retry/recovery lifecycle and injectable queue adapter. Canonical status enum/migration must accommodate current NULL/PENDING/IN_PROGRESS/COMPLETE/ERROR data. | High; requires S-2/S-7, storage design and separately approved new service/schema paths. |
@@ -61,7 +73,7 @@ vector provenance/refresh, legacy concurrency, blocking I/O, ingress IAM or A-1 
 
 | Historical instruction | Canonical disposition |
 |---|---|
-| Proxy-only model access, including embeddings | G-1 retains the target; direct gateway Vertex call is A-1, not a waiver. |
+| Historical proxy-only embedding target | Superseded for ingestion by the Stage 2E.1 direct Vertex approval; preserve the current adapter contract. |
 | Pydantic agent I/O versus dictionary session registry | G-3 retains validation; architecture documents actual models, scalars, serialized boundaries and dataclass orchestration results. Fictional ADK session/output keys removed. |
 | Never log/persist resume text | G-2 retained and extended to summaries, automatic telemetry and embedding capture. Source-of-resume assertions corrected. |
 | Async agents, no blocking I/O | Conventions retain the requirement; existing synchronous adapters are I-7. Pure prompt helper methods need not be async. |

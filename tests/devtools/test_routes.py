@@ -6,7 +6,6 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from devtools.config import CONFIRMATION
 
 
 @pytest.mark.parametrize("environment", [None, "", "production", "prod", "staging", "unknown"])
@@ -57,7 +56,6 @@ async def test_openapi_and_preview_are_local_only(app, configured, fake_cloud):
             "/dev/health",
             "/dev/gcp/status",
             "/dev/ingestion/preview",
-            "/dev/ingestion/execute",
             "/dev/pubsub/status",
         }
         assert (await client.get("/health")).json() == {"status": "ok"}
@@ -77,135 +75,59 @@ async def test_openapi_and_preview_are_local_only(app, configured, fake_cloud):
         assert len(body["selected"]) == 3
         assert len({job["job_id"] for job in body["selected"]}) == 3
     fake_cloud.constructor.assert_not_called()
-    fake_cloud.insert_once.assert_not_awaited()
-    fake_cloud.publish.assert_not_awaited()
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "headers,body",
-    [
-        ({}, {"confirmation": CONFIRMATION}),
-        ({"X-Dev-Token": "wrong"}, {"confirmation": CONFIRMATION}),
-        (None, {}),
-        (None, {"confirmation": "no"}),
-    ],
-)
-async def test_execute_requires_auth_and_confirmation(app, configured, fake_cloud, headers, body):
+@pytest.mark.parametrize("path,method", [
+    ("/dev/gcp/status", "get"),
+    ("/dev/pubsub/status", "get"),
+    ("/dev/ingestion/preview", "post"),
+])
+async def test_read_only_routes_require_dev_token(app, fake_cloud, path, method):
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://local"
     ) as client:
-        result = await client.post(
-            "/dev/ingestion/execute", headers=configured if headers is None else headers, json=body
+        result = (
+            await client.post(path, json={}) if method == "post" else await client.get(path)
         )
-    assert result.status_code in (401, 422)
-    fake_cloud.gcp_status.assert_not_awaited()
-    fake_cloud.insert_once.assert_not_awaited()
-    fake_cloud.publish.assert_not_awaited()
+    assert result.status_code == 401
+    fake_cloud.constructor.assert_not_called()
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("limit", [0, 4, 100, -1, True, "3"])
-async def test_limits_rejected_before_cloud_use(app, configured, fake_cloud, limit):
+async def test_preview_limits_rejected_before_cloud_use(app, configured, fake_cloud, limit):
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://local"
     ) as client:
-        result = await client.post(
-            "/dev/ingestion/execute",
-            headers=configured,
-            json={"limit": limit, "confirmation": CONFIRMATION},
-        )
+        result = await client.post("/dev/ingestion/preview", headers=configured, json={"limit": limit})
     assert result.status_code == 422
-    fake_cloud.gcp_status.assert_not_awaited()
-    fake_cloud.insert_once.assert_not_awaited()
+    fake_cloud.constructor.assert_not_called()
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "key",
-    [
-        "GCP_PROJECT_ID",
-        "BQ_DATASET",
-        "BQ_LOCATION",
-        "PUBSUB_EMBEDDING_TOPIC",
-        "DEV_PUBSUB_SUBSCRIPTION",
-    ],
-)
-async def test_wrong_configuration_rejected(app, configured, fake_cloud, monkeypatch, key):
+@pytest.mark.parametrize("key", [
+    "GCP_PROJECT_ID", "BQ_DATASET", "BQ_LOCATION",
+    "PUBSUB_EMBEDDING_TOPIC", "DEV_PUBSUB_SUBSCRIPTION",
+])
+async def test_wrong_status_configuration_rejected(app, configured, fake_cloud, monkeypatch, key):
     monkeypatch.setenv(key, "not-allowed")
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://local"
     ) as client:
-        result = await client.post(
-            "/dev/ingestion/execute", headers=configured, json={"confirmation": CONFIRMATION}
-        )
+        result = await client.get("/dev/gcp/status", headers=configured)
     assert result.status_code == 409
     fake_cloud.constructor.assert_not_called()
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("failure", [TimeoutError("ambiguous"), RuntimeError("partial insert")])
-async def test_no_retry_or_publish_after_uncertain_write(app, configured, fake_cloud, failure):
-    fake_cloud.insert_once.side_effect = failure
+async def test_removed_execute_route_is_not_registered(app, configured, fake_cloud):
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://local"
     ) as client:
-        result = await client.post(
-            "/dev/ingestion/execute", headers=configured, json={"confirmation": CONFIRMATION}
-        )
-    assert result.status_code == 502
-    fake_cloud.insert_once.assert_awaited_once()
-    fake_cloud.publish.assert_not_awaited()
-    assert "ambiguous" not in result.text and "partial insert" not in result.text
-
-
-@pytest.mark.asyncio
-async def test_only_confirmed_inserted_ids_published(app, configured, fake_cloud):
-    selected = []
-
-    async def subset(jobs):
-        selected.extend(job.job_id for job in jobs)
-        return selected[1:2]
-
-    fake_cloud.insert_once.side_effect = subset
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://local"
-    ) as client:
-        result = await client.post(
-            "/dev/ingestion/execute", headers=configured, json={"confirmation": CONFIRMATION}
-        )
-    assert result.status_code == 200
-    assert len(selected) == 3
-    assert result.json()["inserted_ids"] == selected[1:2]
-    fake_cloud.publish.assert_awaited_once_with(selected[1:2])
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("inserted", [[], ["outside-selection"], ["duplicate", "duplicate"], None])
-async def test_empty_or_invalid_confirmations_never_publish(app, configured, fake_cloud, inserted):
-    fake_cloud.insert_once.side_effect = None
-    fake_cloud.insert_once.return_value = inserted
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://local"
-    ) as client:
-        result = await client.post(
-            "/dev/ingestion/execute", headers=configured, json={"confirmation": CONFIRMATION}
-        )
-    assert result.status_code == (200 if inserted == [] else 502)
-    fake_cloud.publish.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_metadata_failure_prevents_insertion(app, configured, fake_cloud):
-    fake_cloud.gcp_status.side_effect = ValueError("wrong dataset location")
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://local"
-    ) as client:
-        result = await client.post(
-            "/dev/ingestion/execute", headers=configured, json={"confirmation": CONFIRMATION}
-        )
-    assert result.status_code == 409
-    fake_cloud.insert_once.assert_not_awaited()
+        result = await client.post("/dev/ingestion/execute", headers=configured, json={})
+    assert result.status_code == 404
+    fake_cloud.constructor.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -229,7 +151,7 @@ async def test_disabled_routes_are_not_accessible(configured, monkeypatch):
         assert (await client.get("/dev/health", headers=configured)).status_code == 404
         assert (
             await client.post(
-                "/dev/ingestion/execute", headers=configured, json={"confirmation": CONFIRMATION}
+                "/dev/ingestion/execute", headers=configured, json={}
             )
         ).status_code == 404
 
@@ -251,8 +173,6 @@ async def test_status_endpoints_are_metadata_only(app, configured, fake_cloud):
         assert (await client.get("/dev/pubsub/status", headers=configured)).status_code == 200
     fake_cloud.gcp_status.assert_awaited_once()
     fake_cloud.pubsub_status.assert_awaited_once()
-    fake_cloud.insert_once.assert_not_awaited()
-    fake_cloud.publish.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -261,26 +181,11 @@ async def test_body_cannot_override_resources(app, configured, fake_cloud):
         transport=httpx.ASGITransport(app=app), base_url="http://local"
     ) as client:
         result = await client.post(
-            "/dev/ingestion/execute",
+            "/dev/ingestion/preview",
             headers=configured,
-            json={"confirmation": CONFIRMATION, "project": "arbitrary"},
+            json={"project": "arbitrary"},
         )
     assert result.status_code == 422
-    fake_cloud.insert_once.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_no_publish_when_subscription_changes_after_insert(app, configured, fake_cloud):
-    fake_cloud.pubsub_status.side_effect = ValueError("embedding worker attached")
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://local"
-    ) as client:
-        result = await client.post(
-            "/dev/ingestion/execute", headers=configured, json={"confirmation": CONFIRMATION}
-        )
-    assert result.status_code == 502
-    fake_cloud.insert_once.assert_awaited_once()
-    fake_cloud.publish.assert_not_awaited()
 
 
 def test_local_app_reuses_actual_production_handlers(configured):
@@ -295,7 +200,6 @@ def test_local_app_reuses_actual_production_handlers(configured):
 def test_production_import_never_imports_devtools():
     script = """
 import os, sys, importlib.abc, socket
-os.environ['LITELLM_LOCAL_MODEL_COST_MAP'] = 'True'
 class NoDevTools(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
         if fullname == 'devtools' or fullname.startswith('devtools.'):

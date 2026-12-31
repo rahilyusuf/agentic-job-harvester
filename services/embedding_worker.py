@@ -21,8 +21,7 @@ from fastapi.responses import JSONResponse
 
 from config.settings import get_settings
 from gateway.client import generate_embedding
-from observability.ingestion_logging import emit
-from observability.setup import setup_observability
+from observability.ingestion_logging import configure_ingestion_logging, emit
 from repositories.embeddings_repo import EmbeddingRepository
 from repositories.raw_jobs_repo import RawJobRepository
 from schemas.job_models import JobStatus, RawJob
@@ -33,10 +32,16 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):  # type: ignore[type-arg]
-    setup_observability()
-    logger.info("embedding-worker started")
-    yield
-    logger.info("embedding-worker shutting down")
+    settings = get_settings()
+    restore_logging = configure_ingestion_logging(
+        environment=settings.environment, level=settings.ingestion_log_level
+    )
+    try:
+        logger.info("embedding-worker started")
+        yield
+    finally:
+        logger.info("embedding-worker shutting down")
+        restore_logging()
 
 
 app = FastAPI(

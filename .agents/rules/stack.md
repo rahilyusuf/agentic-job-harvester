@@ -1,62 +1,34 @@
 # Stack and configuration evidence
 
-This file owns dependency/configuration guidance under [AGENTS.md](../../AGENTS.md).
-Security requirements are in [guardrails.md](guardrails.md), not redefined here.
+This file owns dependency and configuration guidance under [AGENTS.md](../../AGENTS.md).
 
-## Runtime and dependencies
+`requirements.txt` declares the direct runtime packages. The fully hashed
+`requirements-runtime.txt` and `requirements-ci.txt` are Linux amd64/Python 3.11
+locks. CI adds pytest, pytest-asyncio, Ruff, SQLGlot and PyYAML through
+`requirements-ci.in`. Transitive Google SDK, protobuf, HTTP and numerical packages
+can still appear in the locks even when they are not direct application dependencies.
+Do not infer a direct dependency from a locked transitive package.
 
-**Implemented declarations:** [pyproject.toml](../../pyproject.toml) requires Python
-3.11+ and configures pytest, Ruff, mypy, and packaging. [requirements.txt](../../requirements.txt)
-declares runtime packages, mostly with lower bounds; it is not an exact lockfile.
-Use those manifests rather than copying a second set of version pins into instructions.
+The ingestion runtime uses BigQuery, Pub/Sub, Secret Manager (receiver only),
+AI Platform (worker embedding), FastAPI, Uvicorn, Pydantic and HTTPX. It has no
+direct dependency on LiteLLM, Instructor, ADK, Langfuse, E2B, Firestore, Telegram
+or NumPy. Direct Vertex prediction is the approved embedding path. The adapter
+owns `text-embedding-004`, 768 dimension validation, the existing request format,
+and `us-central1` prediction endpoint. Keep the worker's embedding input format
+in `services/embedding_worker.py`.
 
-`requirements-runtime.txt` pins/hashes the worker image's runtime dependencies for
-Linux amd64/Python 3.11 (Bookworm-compatible wheels), constrained to the existing CI
-lock versions. `requirements-ci.in`/`requirements-ci.txt` add pytest, pytest-asyncio,
-Ruff and SQLGlot for offline validation. SQLGlot is not installed in the runtime
-image. The worker Dockerfile pins the base by digest and copies only required source
-packages. See [Stage 2B validation and regeneration](../../docs/cloud-run-embedding-uat.md).
-These declarations are not proof of a successful Docker build or deployment.
+`config/settings.py` owns ingestion settings. Receiver-specific token lookup is
+separate from worker settings. Defaults include dataset `job_intelligence`,
+BigQuery location `US`, region `us-central1`, and topic
+`job-embedding-queue`; deployed values require live verification. The UAT
+worker manifest and workflow use `job_intelligence_uat` and the reviewed service
+contract. The first post-cleanup deployment accepts the exact legacy environment
+only in the pre-deployment metadata check. The post-deployment check requires
+the reduced environment.
 
-The application uses FastAPI/httpx, Google Cloud BigQuery/Pub/Sub/Firestore/Secret
-Manager/AI Platform SDKs, Pydantic v2, Instructor, LiteLLM, Langfuse, NumPy, and E2B.
-Google ADK and Google GenAI packages are declared but do not establish runtime ADK use.
-ADK integration is **Planned** and requires a separate architecture decision.
-
-**Unverified:** installed/deployed versions, compatibility of broad package ranges,
-Langfuse callback/API behavior, E2B lifecycle API, and cloud SDK behavior under the
-deployed runtime. Comments naming an installed SDK version are not an environment
-inventory. Do not install/upgrade packages as part of documentation alignment.
-
-## Model configuration
-
-[gateway/litellm_config.yaml](../../gateway/litellm_config.yaml) owns configured chat
-aliases and provider mappings. Update this evidence snapshot when that file changes:
-
-| Alias | Configured provider model | Current use |
-|---|---|---|
-| `router-flash` | `gemini/gemini-2.5-flash` | Intake router |
-| `fast-flash` | `gemini/gemini-2.5-flash` | Scoring, skepticism, research, verification, red flags, skill gaps |
-| `deep-pro` | `gemini/gemini-2.5-pro` | Reflection |
-
-Use aliases at chat call sites. The configuration describes Gemini API routing, not
-`vertex_ai/` chat routing. It declares a Pro-to-Flash fallback, a Flash self-fallback,
-and global limits/budget; these do not prove effective enforcement or a dedicated
-10-RPM Pro cap. Actual client-to-proxy routing is **Unverified**.
-
-[gateway/client.py](../../gateway/client.py) owns the existing embedding implementation:
-`text-embedding-004`, 768 dimensions, direct Vertex prediction, executor-offloaded.
-There is no registered embedding alias in the proxy configuration. This is the unresolved
-G-1 deviation, not permission to add direct calls or a permanent routing decision.
-
-## Configuration and deployability
-
-[config/settings.py](../../config/settings.py) is the settings/secret boundary.
-Defaults include dataset `job_intelligence`, BigQuery location `US`, region
-`us-central1`, and embedding topic `job-embedding-queue`; deployed values are **Unverified**.
-The embedding adapter also hardcodes a Vertex region; see A-1 in the backlog.
-
-Use [PROJECT_STRUCTURE.md](../../PROJECT_STRUCTURE.md) for entry points and infrastructure.
-Daily/weekly schedules and service minimum instances are intent unless verified in
-deployment. `infra/cloudbuild.yaml` contains active deploy steps despite its optional
-comment; it is not a read-only validation command. This guidance does not authorize it.
+Images use digest-pinned Python 3.11 slim, hashed runtime installs and selective
+source copies. A lock or Dockerfile alone does not prove build, size, startup or
+runtime permissions. Local Docker build, size and container smoke evidence is in
+[the Stage 2E.1 review](../../docs/stage2e-ingestion-cleanup-review.md#local-docker-verification-2026-12-31).
+See [the UAT runbook](../../docs/cloud-run-embedding-uat.md) for separate live
+deployment evidence.

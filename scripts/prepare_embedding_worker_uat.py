@@ -23,7 +23,6 @@ RUNTIME = f"{SERVICE}@{PROJECT}.iam.gserviceaccount.com"
 DEPLOYER = f"github-uat-deployer@{PROJECT}.iam.gserviceaccount.com"
 IMAGE_REPOSITORY = f"{REGION}-docker.pkg.dev/{PROJECT}/job-harvester-uat/embedding-worker"
 TABLES = ("raw_job_postings", "job_embeddings")
-UNUSED = "unused-in-embedding-uat"
 ENVIRONMENT = {
     "GCP_PROJECT_ID": PROJECT,
     "GCP_REGION": REGION,
@@ -33,13 +32,19 @@ ENVIRONMENT = {
     "ENABLE_DEV_ENDPOINTS": "false",
     "PUBLICATION_LEDGER_ENABLED": "false",
     "PUBSUB_EMBEDDING_TOPIC": "job-embedding-queue-uat",
+}
+
+# Exact reviewed environment on the existing UAT revision. Accepted only when
+# checking the service immediately before its first cleanup deployment.
+LEGACY_ENVIRONMENT = {
+    **ENVIRONMENT,
     "LANGFUSE_TRACING_ENABLED": "false",
     "LITELLM_LOCAL_MODEL_COST_MAP": "True",
     "LITELLM_PROXY_BASE_URL": "http://127.0.0.1:9",
-    "LITELLM_PROXY_API_KEY": UNUSED,
-    "TELEGRAM_BOT_TOKEN": UNUSED,
-    "E2B_API_KEY": UNUSED,
-    "APIFY_API_TOKEN": UNUSED,
+    "LITELLM_PROXY_API_KEY": "unused-in-embedding-uat",
+    "TELEGRAM_BOT_TOKEN": "unused-in-embedding-uat",
+    "E2B_API_KEY": "unused-in-embedding-uat",
+    "APIFY_API_TOKEN": "unused-in-embedding-uat",
 }
 
 # Safety snapshot of the two approved DDL contracts, not a second schema owner.
@@ -194,7 +199,8 @@ def _valid_exported_ports(ports: Any) -> bool:
 
 
 def validate_live_service(
-    service: dict[str, Any], policy: dict[str, Any], expected_image: str | None = None
+    service: dict[str, Any], policy: dict[str, Any], expected_image: str | None = None,
+    *, pre_deployment: bool = False,
 ) -> None:
     """Inspect exported metadata only; this is not an invocation or IAM proof."""
     try:
@@ -240,8 +246,14 @@ def validate_live_service(
             and "command" not in container
             and "args" not in container
             and "volumeMounts" not in container
-            and {e["name"]: e["value"] for e in container["env"]} == ENVIRONMENT
-            and len(container["env"]) == len(ENVIRONMENT)
+            and len({e["name"] for e in container["env"]}) == len(container["env"])
+            and any(
+                {e["name"]: e["value"] for e in container["env"]} == allowed
+                and len(container["env"]) == len(allowed)
+                for allowed in (
+                    (ENVIRONMENT, LEGACY_ENVIRONMENT) if pre_deployment else (ENVIRONMENT,)
+                )
+            )
             and all(set(e) == {"name", "value"} for e in container["env"])
             and container["resources"]["limits"]["cpu"] in ("1", "1000m")
             and container["resources"]["limits"]["memory"] in ("1Gi", "1024Mi")
@@ -412,8 +424,14 @@ def main() -> int:
     parser.add_argument(
         "--image", help="Full immutable UAT registry reference, optional for review"
     )
+    parser.add_argument(
+        "--pre-deployment", action="store_true",
+        help="Allow only the exact reviewed legacy or new env before services replace",
+    )
     args = parser.parse_args()
     try:
+        if args.pre_deployment and (not args.check_service or args.image is not None):
+            raise SafetyError("Legacy compatibility is only for pre-deployment metadata checks")
         if args.check_service:
             if not args.check_policy:
                 raise SafetyError("Service verification requires an exported IAM policy")
@@ -421,6 +439,7 @@ def main() -> int:
                 json.loads(args.check_service.read_text()),
                 json.loads(args.check_policy.read_text()),
                 args.image,
+                pre_deployment=args.pre_deployment,
             )
             print("UAT service metadata verified; embedding processing remains unverified.")
             return 0

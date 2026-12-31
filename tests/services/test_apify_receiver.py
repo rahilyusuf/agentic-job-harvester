@@ -30,7 +30,6 @@ def _make_test_settings(**overrides: Any) -> Settings:
     """Construct a valid Settings instance for tests without hitting Secret Manager."""
     data: dict[str, Any] = {
         "gcp_project_id": "test-project",
-        "litellm_proxy_base_url": "http://localhost:4000",
         "apify_webhook_secret": "",
         "apify_api_token": "dummy-token",
         "pubsub_embedding_topic": "test-topic",
@@ -1201,8 +1200,7 @@ async def test_webhook_redaction_registration_precedes_body_failure(group1_inges
     _, fetch, repo, publish = group1_ingestion
     settings = receiver.get_settings()
     fields = (
-        "apify_api_token", "apify_webhook_secret", "litellm_proxy_api_key",
-        "telegram_bot_token", "e2b_api_key", "langfuse_secret_key", "reconciliation_secret",
+        "apify_api_token", "apify_webhook_secret", "reconciliation_secret",
     )
     secrets = [f"CONFIG_CANARY_{name}" for name in fields]
     for name, value in zip(fields, secrets, strict=True):

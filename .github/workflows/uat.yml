@@ -184,7 +184,7 @@ jobs:
           gcloud run services get-iam-policy "$SERVICE" --project="$PROJECT_ID" --region="$REGION" \
             --format=json > "$RUNNER_TEMP/policy-before.json"
           python -B scripts/prepare_embedding_worker_uat.py \
-            --check-service "$RUNNER_TEMP/service-before.json" --check-policy "$RUNNER_TEMP/policy-before.json"
+            --pre-deployment --check-service "$RUNNER_TEMP/service-before.json" --check-policy "$RUNNER_TEMP/policy-before.json"
           gcloud run services replace "$RUNNER_TEMP/uat-deploy/embedding-worker.yaml" \
             --project="$PROJECT_ID" --region="$REGION" --quiet
           gcloud run services describe "$SERVICE" --project="$PROJECT_ID" --region="$REGION" \
@@ -193,4 +193,4 @@ jobs:
             --format=json > "$RUNNER_TEMP/policy-after.json"
           python -B scripts/prepare_embedding_worker_uat.py --image "$DEPLOY_IMAGE" \
             --check-service "$RUNNER_TEMP/service-after.json" --check-policy "$RUNNER_TEMP/policy-after.json"
-          printf '\nRevision readiness and configuration verified. Embedding processing remains unverified.\n' >> "$GITHUB_STEP_SUMMARY"
+            printf '\nRevision readiness and configuration verified. This deployment did not run live embedding processing tests.\n' >> "$GITHUB_STEP_SUMMARY"

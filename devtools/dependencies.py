@@ -9,7 +9,6 @@ from fastapi import Depends, HTTPException
 from devtools.config import resources_configured
 from devtools.schemas import GCPStatus, PubSubStatus
 from devtools.security import authorize
-from schemas.job_models import RawJob
 
 FIXTURE = (
     Path(__file__).resolve().parents[1]
@@ -20,8 +19,6 @@ FIXTURE = (
 class CloudOperations(Protocol):
     async def gcp_status(self) -> GCPStatus: ...
     async def pubsub_status(self) -> PubSubStatus: ...
-    async def insert_once(self, jobs: list[RawJob]) -> list[str]: ...
-    async def publish(self, job_ids: list[str]) -> tuple[int, int]: ...
 
 
 def load_fixture() -> list[object]:

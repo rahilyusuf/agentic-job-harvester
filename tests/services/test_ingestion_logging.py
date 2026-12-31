@@ -351,17 +351,6 @@ async def test_actual_publisher_aggregates_failures_without_secret_messages(capl
     assert "SECRET" not in caplog.text
 
 
-def test_observability_flush_does_not_log_exception_secret(caplog):
-    from observability import setup
-
-    with patch.object(setup, "get_langfuse") as client:
-        client.return_value.flush.side_effect = RuntimeError("LANGFUSE_SECRET_CANARY")
-        setup.flush_observability()
-    assert "LANGFUSE_SECRET_CANARY" not in caplog.text
-    assert not any(r.exc_info for r in caplog.records)
-    assert "RuntimeError" in caplog.text
-
-
 @pytest.mark.parametrize("level,visible", [("INFO", False), ("DEBUG", True)])
 def test_development_debug_is_explicit_and_transport_logs_stay_quiet(level, visible):
     output = io.StringIO()
@@ -528,10 +517,6 @@ def test_ingestion_log_level_settings(monkeypatch, value, expected):
         return Settings(
             _env_file=None,
             gcp_project_id="test-project",
-            litellm_proxy_base_url="http://localhost:4000",
-            litellm_proxy_api_key="dummy",
-            telegram_bot_token="dummy",
-            e2b_api_key="dummy",
             apify_api_token="dummy",
         )
     with patch("config.settings._fetch_secret", side_effect=AssertionError("No secrets")):
@@ -543,7 +528,7 @@ def test_ingestion_log_level_settings(monkeypatch, value, expected):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("failure", [None, "setup", "flush"])
+@pytest.mark.parametrize("failure", [False, True])
 async def test_receiver_lifespan_restores_logging_on_exit(monkeypatch, failure):
     root = logging.getLogger()
     original_handlers = list(root.handlers)
@@ -555,22 +540,17 @@ async def test_receiver_lifespan_restores_logging_on_exit(monkeypatch, failure):
     monkeypatch.setattr(
         receiver, "get_settings", lambda: _make_test_settings(ingestion_log_level="DEBUG")
     )
-    setup, flush = MagicMock(), MagicMock()
-    if failure:
-        (setup if failure == "setup" else flush).side_effect = RuntimeError(
-            "mock lifecycle failure"
-        )
-    monkeypatch.setattr(receiver, "setup_observability", setup)
-    monkeypatch.setattr(receiver, "flush_observability", flush)
 
     async def cycle():
         async with receiver.lifespan(receiver.app):
             assert logging.getLogger("ingestion.events").level == logging.DEBUG
             assert logging.getLogger("httpx").level == logging.WARNING
+            if failure:
+                raise RuntimeError("lifecycle error secret canary")
 
     for _ in range(2):
         if failure:
-            with pytest.raises(RuntimeError):
+            with pytest.raises(RuntimeError, match="lifecycle error secret canary"):
                 await cycle()
         else:
             await cycle()
@@ -841,8 +821,6 @@ async def test_startup_reports_effective_bigquery_location_without_a_webhook(mon
     configured.bq_location = "US"
     configured.publication_ledger_enabled = False
     monkeypatch.setattr(receiver, "get_settings", lambda: configured)
-    monkeypatch.setattr(receiver, "setup_observability", MagicMock())
-    monkeypatch.setattr(receiver, "flush_observability", MagicMock())
     with patch.object(receiver, "RawJobRepository") as repository:
         async with receiver.lifespan(receiver.app):
             pass

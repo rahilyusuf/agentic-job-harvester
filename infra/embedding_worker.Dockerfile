@@ -23,6 +23,6 @@ USER appuser
 
 ENV PORT=8080 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 
-# Settings failures must stop startup; the shared observability setup catches them.
+# Settings failures must stop startup before the worker serves requests.
 # Cloud Run owns the HTTP startup probe. The exec preserves termination signals.
 CMD ["sh", "-c", "python -c 'from config.settings import get_settings; get_settings()' && exec uvicorn services.embedding_worker:app --host 0.0.0.0 --port \"${PORT:-8080}\" --workers 1 --log-level info"]

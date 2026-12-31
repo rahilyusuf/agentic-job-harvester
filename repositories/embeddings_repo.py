@@ -1,12 +1,7 @@
-"""repositories/embeddings_repo.py — Concrete BigQuery adapter for job_embeddings.
-
-Implements IEmbeddingRepository. Contains the BQ VECTOR_SEARCH implementation
-for Tier 1 Step A vector similarity retrieval.
-"""
+"""Concrete BigQuery adapter for ingestion embedding persistence."""
 
 from __future__ import annotations
 
-import json
 import logging
 from datetime import datetime
 
@@ -81,48 +76,3 @@ class EmbeddingRepository:
         if not rows:
             return None
         return list(rows[0].embedding)
-
-    async def vector_search(
-        self,
-        query_embedding: list[float],
-        top_k: int = 50,
-        dataset: str | None = None,
-    ) -> list[tuple[str, float]]:
-        """Run BQ VECTOR_SEARCH cosine similarity via ML.DISTANCE.
-
-        Implements ARCHITECTURE.md Step A:
-            1 - ML.DISTANCE(e_active_user, e_job, 'COSINE'), top 50, <15ms.
-
-        Only searches embeddings for jobs with status='EMBEDDING_DONE' in raw_job_postings
-        to avoid scoring stale or in-flight records.
-
-        Args:
-            query_embedding: 768-dim user active centroid vector.
-            top_k: Maximum number of candidates to return (default 50).
-            dataset: Override dataset name.
-
-        Returns:
-            List of (job_id, similarity_score) tuples ordered by score DESC.
-        """
-        ds = dataset or self._dataset
-        embedding_json = json.dumps(query_embedding)
-
-        query = f"""
-            SELECT
-                e.job_id,
-                1 - ML.DISTANCE(
-                    e.embedding,
-                    {embedding_json},
-                    'COSINE'
-                ) AS similarity_score
-            FROM `{self._project}.{ds}.job_embeddings` e
-            INNER JOIN `{self._project}.{ds}.raw_job_postings` r
-                ON e.job_id = r.job_id
-            WHERE r.status = 'EMBEDDING_DONE'
-            ORDER BY similarity_score DESC
-            LIMIT {top_k}
-        """
-        rows = self._client.query_and_wait(query)
-        results = [(row.job_id, float(row.similarity_score)) for row in rows]
-        logger.info("Vector search returned %d candidates (top_k=%d)", len(results), top_k)
-        return results

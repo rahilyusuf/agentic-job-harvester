@@ -14,8 +14,6 @@ TOKEN = "unit-test-secret-that-is-at-least-32-bytes"
 
 @pytest.fixture(autouse=True)
 def offline(monkeypatch):
-    monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "True")
-    monkeypatch.setenv("LANGFUSE_TRACING_ENABLED", "false")
     original = socket.socket.connect
     original_ex = socket.socket.connect_ex
 
@@ -37,10 +35,6 @@ def offline(monkeypatch):
         gcp_project_id=PROJECT,
         bq_dataset=DATASET,
         bq_location=LOCATION,
-        litellm_proxy_base_url="http://localhost:4000",
-        litellm_proxy_api_key="dummy",
-        telegram_bot_token="dummy",
-        e2b_api_key="dummy",
         apify_api_token="dummy",
     )
     monkeypatch.setattr(settings_module, "get_settings", lambda: settings)
@@ -94,8 +88,6 @@ def fake_cloud(monkeypatch):
         )
     )
     cloud.pubsub_status = AsyncMock(return_value=pubsub)
-    cloud.insert_once = AsyncMock(side_effect=lambda jobs: [job.job_id for job in jobs])
-    cloud.publish = AsyncMock(side_effect=lambda ids: (len(ids), 0))
     constructor = MagicMock(return_value=cloud)
     monkeypatch.setattr(adapters, "GoogleCloudOperations", constructor)
     cloud.constructor = constructor

@@ -160,22 +160,20 @@ def worker_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[Settings]:
     settings.get_settings.cache_clear()
 
 
-async def test_placeholder_startup_does_not_construct_clients_or_other_routes(
+async def test_worker_startup_without_irrelevant_credentials_or_other_routes(
     worker_settings: Settings,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from google.cloud import aiplatform_v1beta1, bigquery, secretmanager
 
-    from observability import setup
     from services import embedding_worker as worker
 
     def forbidden(*args: Any, **kwargs: Any) -> NoReturn:
-        pytest.fail("Cloud/telemetry client constructed during startup")
+        pytest.fail("Cloud client constructed during startup")
 
     monkeypatch.setattr(bigquery, "Client", forbidden)
     monkeypatch.setattr(aiplatform_v1beta1, "PredictionServiceClient", forbidden)
     monkeypatch.setattr(secretmanager, "SecretManagerServiceClient", forbidden)
-    monkeypatch.setattr(setup, "get_client", forbidden)
     async with worker.lifespan(worker.app):
         assert await worker.health() == {"status": "ok"}
     business_routes = {
@@ -185,17 +183,15 @@ async def test_placeholder_startup_does_not_construct_clients_or_other_routes(
         if route.path not in ("/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc")
     }
     assert business_routes == {("/health", "GET"), ("/", "POST")}
-    assert setup.get_langfuse() is None
 
 
-def test_placeholders_do_not_bypass_production_webhook_auth(worker_settings: Settings) -> None:
+def test_worker_environment_does_not_bypass_production_webhook_auth(worker_settings: Settings) -> None:
     from fastapi import HTTPException
     from starlette.requests import Request
 
     from services.apify_receiver import _authenticate_webhook
 
-    # Placeholders are not an authentication mechanism. The worker relies on
-    # Cloud Run IAM; the unrelated receiver still fails closed without its secret.
+    # The worker relies on Cloud Run IAM; receiver auth remains independent.
     with pytest.raises(HTTPException) as result:
         _authenticate_webhook(Request({"type": "http", "headers": []}), b"{}", worker_settings)
     assert result.value.status_code == 500
@@ -271,6 +267,104 @@ def ready_service() -> dict[str, Any]:
         "traffic": [{"revisionName": "uat-001", "percent": 100}],
     }
     return value
+
+
+def _set_service_env(service: dict[str, Any], values: dict[str, str]) -> None:
+    service["spec"]["template"]["spec"]["containers"][0]["env"] = [
+        {"name": name, "value": value} for name, value in values.items()
+    ]
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_pre_deployment_accepts_only_reviewed_old_or_new_environment(
+    ready_service: dict[str, Any], legacy: bool
+) -> None:
+    values = uat.LEGACY_ENVIRONMENT if legacy else uat.ENVIRONMENT
+    _set_service_env(ready_service, values)
+    uat.validate_live_service(ready_service, {}, pre_deployment=True)
+    if legacy:
+        with pytest.raises(uat.SafetyError):
+            uat.validate_live_service(ready_service, {})
+    else:
+        uat.validate_live_service(ready_service, {})
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize("drift", ["changed", "extra", "missing", "duplicate"])
+def test_pre_deployment_rejects_configuration_drift(
+    ready_service: dict[str, Any], legacy: bool, drift: str
+) -> None:
+    values = dict(uat.LEGACY_ENVIRONMENT if legacy else uat.ENVIRONMENT)
+    if drift == "changed":
+        values["BQ_DATASET"] = "wrong"
+    elif drift == "extra":
+        values["UNREVIEWED"] = "value"
+    elif drift == "missing":
+        del values["BQ_DATASET"]
+    _set_service_env(ready_service, values)
+    if drift == "duplicate":
+        ready_service["spec"]["template"]["spec"]["containers"][0]["env"].append(
+            {"name": "BQ_DATASET", "value": values["BQ_DATASET"]}
+        )
+    with pytest.raises(uat.SafetyError):
+        uat.validate_live_service(ready_service, {}, pre_deployment=True)
+
+
+@pytest.mark.parametrize("duplicate_name", list(uat.ENVIRONMENT))
+def test_pre_deployment_rejects_new_environment_padded_with_duplicate_names(
+    ready_service: dict[str, Any], duplicate_name: str,
+) -> None:
+    _set_service_env(ready_service, uat.ENVIRONMENT)
+    entries = ready_service["spec"]["template"]["spec"]["containers"][0]["env"]
+    entries.extend(
+        {"name": duplicate_name, "value": uat.ENVIRONMENT[duplicate_name]}
+        for _ in range(len(uat.LEGACY_ENVIRONMENT) - len(uat.ENVIRONMENT))
+    )
+    assert len(entries) == len(uat.LEGACY_ENVIRONMENT)
+    with pytest.raises(uat.SafetyError):
+        uat.validate_live_service(ready_service, {}, pre_deployment=True)
+    with pytest.raises(uat.SafetyError):
+        uat.validate_live_service(ready_service, {})
+
+
+def test_first_cleanup_deployment_migration_requires_new_environment_after_replace(
+    ready_service: dict[str, Any]
+) -> None:
+    before = copy.deepcopy(ready_service)
+    _set_service_env(before, uat.LEGACY_ENVIRONMENT)
+    uat.validate_live_service(before, {}, pre_deployment=True)
+    with pytest.raises(uat.SafetyError):
+        uat.validate_live_service(before, {}, expected_image=before["spec"]["template"]["spec"]["containers"][0]["image"])
+    after = copy.deepcopy(ready_service)
+    _set_service_env(after, uat.ENVIRONMENT)
+    image = after["spec"]["template"]["spec"]["containers"][0]["image"]
+    uat.validate_live_service(after, {}, expected_image=image)
+
+
+def test_workflow_limits_legacy_compatibility_to_predeployment() -> None:
+    workflow = yaml.safe_load((uat.ROOT / ".github/workflows/uat.yml").read_text())
+    steps = [step for job in workflow["jobs"].values() for step in job["steps"]]
+    command = next(
+        step["run"] for step in steps
+        if step["name"] == "Update existing private UAT service"
+    )
+    before, marker, after = command.partition("gcloud run services replace")
+    assert marker
+    assert '--pre-deployment --check-service "$RUNNER_TEMP/service-before.json"' in before
+    assert '--check-service "$RUNNER_TEMP/service-after.json"' in after
+    assert "--pre-deployment" not in after
+    assert before.count("--check-policy") == 1
+    assert after.count("--check-policy") == 1
+
+
+def test_legacy_environment_never_accepted_for_new_manifest() -> None:
+    value = manifest()
+    value["spec"]["template"]["spec"]["containers"][0]["env"] = [
+        {"name": name, "value": setting}
+        for name, setting in uat.LEGACY_ENVIRONMENT.items()
+    ]
+    with pytest.raises(uat.SafetyError):
+        uat.validate_manifest(value)
 
 
 @pytest.mark.parametrize(

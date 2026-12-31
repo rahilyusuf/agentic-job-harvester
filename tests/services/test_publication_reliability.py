@@ -589,20 +589,6 @@ async def test_worker_failure_releases_only_owned_processing_lease(monkeypatch):
     assert ledger.processing["job"] == "new-owner"
 
 
-def test_dev_ledger_configuration_never_resolves_production_secrets(monkeypatch):
-    from devtools.adapters import _publication_settings
-
-    monkeypatch.setenv("PUBLICATION_LEDGER_ENABLED", "true")
-    with patch(
-        "config.settings.get_settings", side_effect=AssertionError("No production settings")
-    ):
-        configured = _publication_settings()
-    assert (
-        configured.publication_ledger_enabled
-        and configured.gcp_project_id == "agentic-job-harvester-v2"
-    )
-
-
 @pytest.mark.asyncio
 async def test_reconciliation_pages_do_not_reselect_confirmed_jobs(monkeypatch):
     from services import publication_dispatcher

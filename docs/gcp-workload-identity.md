@@ -229,13 +229,12 @@ require authenticated Pub/Sub invocation of the worker, and review external
 Apify ingress separately. Explicitly configure `BQ_DATASET`, `BQ_LOCATION`, and
 `PUBSUB_EMBEDDING_TOPIC`. Use `ENVIRONMENT=production` to activate existing
 fail-closed webhook checks, require the webhook secret and actor allowlist,
-disable development endpoints and telemetry, and prevent the shared settings
-resolver from fetching historical secrets for unrelated integrations.
+disable development endpoints, and keep receiver-only Apify secret resolution.
 
 Keep the publication ledger disabled until separately reviewed. Fix build-context
 exclusions for `tmp/` and generated credentials, lock runtime image dependencies,
-and deploy immutable image digests before automating deployment. Do not invoke
-the legacy `infra/cloudbuild.yaml`: it actively deploys unsuffixed services.
+and deploy immutable image digests before automating deployment. The legacy
+Cloud Build manifest was removed; the reviewed GitHub Actions workflow owns UAT deployment.
 
 ## Costs and security limits
 

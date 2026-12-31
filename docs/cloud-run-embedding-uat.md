@@ -4,9 +4,25 @@
 
 The operator reports Stage 2C provisioned, the deployment workflow successful, and
 `embedding-worker-uat-00002-dhp` ready in `us-central1` as of 2026-12-28.
-Effective cloud IAM and live embedding processing remain **Unverified** here. The
-historical first-deployment steps below are retained for reference; the current
-Stage 2D proposal is in the [Pub/Sub runbook](embedding-pubsub-uat.md).
+The operator also reports separate prior live verification of (1) successful embedding
+processing, (2) duplicate delivery handling, and (3) DLQ forwarding. Those results
+precede Stage 2E.1 and were not repeated during the local cleanup. Effective IAM and
+publication ledger live behavior remain **unverified by this repository cleanup**.
+The historical first-deployment steps below are retained for reference; the
+[Pub/Sub runbook](embedding-pubsub-uat.md) describes its own validation scope.
+
+## Stage 2E.1 deployment compatibility
+
+The existing UAT revision has seven reviewed placeholder environment variables for
+Langfuse, LiteLLM, Telegram, E2B and Apify. The next worker manifest omits them.
+The UAT workflow's **pre-deployment** service check accepts only the exact reviewed
+legacy environment or the exact new environment; it still checks service identity,
+image policy, resources, service account, ingress, authentication, and IAM policy.
+The **post-deployment** check accepts only the new environment. Unexpected variables,
+values, or duplicate names fail both checks, including a new environment padded with
+duplicate entries to the legacy entry count. This compatibility can be removed after a successful
+deployment and a confirmed new-only service metadata check on the live UAT service.
+Stage 2E.1 does not perform that deployment or live metadata check.
 
 Fixed target: project `agentic-job-harvester-v2` (`697483422223`), region
 `us-central1`, service `embedding-worker-uat`, Docker repository `job-harvester-uat`,
@@ -105,8 +121,10 @@ and calls `predict` on
 The proposed custom role contains only `aiplatform.endpoints.predict` and
 `serviceusage.services.use`. It grants no model deployment, training, tuning, or
 administration rights. Prediction-only permission is not a per-model spending cap.
-Model entitlement, quota, availability and actual inference remain Unverified.
-Preserve the documented direct-Vertex gateway deviation; do not change models/providers.
+The operator's earlier live happy path establishes one successful inference at that
+time. Future entitlement, quota and availability were not reverified in this cleanup.
+Direct Vertex embeddings are the approved ingestion architecture; preserve the model,
+dimensions, request format and region contract.
 
 The deployer gets repository-scoped Artifact Registry Writer, Service Account User
 on this runtime account only, and Cloud Run Developer on this existing service only.

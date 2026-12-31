@@ -1,0 +1,94 @@
+name: Docker Verification
+
+on:
+  pull_request:
+    branches:
+      - dev
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source without persisted credentials
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build both Linux images locally
+        run: |
+          docker build --platform linux/amd64 --file infra/embedding_worker.Dockerfile \
+            --tag stage2e-worker:verify .
+          docker build --platform linux/amd64 --file infra/apify_receiver.Dockerfile \
+            --tag stage2e-receiver:verify .
+
+      - name: Smoke health, dependencies, user, and source isolation
+        run: |
+          set -euo pipefail
+          cleanup() {
+            docker rm -f stage2e-worker stage2e-receiver >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          docker run --detach --network none --name stage2e-worker \
+            --env GCP_PROJECT_ID=offline-project --env ENVIRONMENT=production \
+            stage2e-worker:verify
+          docker run --detach --network none --name stage2e-receiver \
+            --env GCP_PROJECT_ID=offline-project --env ENVIRONMENT=production \
+            --env APIFY_API_TOKEN=offline-dummy \
+            --env APIFY_WEBHOOK_SECRET=offline-test-secret \
+            stage2e-receiver:verify
+          for name in stage2e-worker stage2e-receiver; do
+            healthy=false
+            for attempt in $(seq 1 120); do
+              if docker exec "$name" python -c \
+                'import json,urllib.request; assert json.load(urllib.request.urlopen("http://127.0.0.1:8080/health",timeout=2)) == {"status":"ok"}' \
+                >/dev/null 2>&1; then
+                healthy=true
+                break
+              fi
+              sleep 2
+            done
+            if [ "$healthy" != true ]; then
+              docker logs "$name"
+              exit 1
+            fi
+            docker exec "$name" python -m pip check
+            docker exec "$name" python -c '
+          import importlib.metadata as metadata, os
+          from pathlib import Path
+          assert os.getuid() != 0
+          assert all(not Path("/app", p).exists() for p in (
+              "tests", "devtools", "Input", "tmp", "scripts", ".git", ".agents"))
+          assert not list(Path("/app").rglob(".env*"))
+          assert not list(Path("/app").rglob("*credentials*.json"))
+          installed = {d.metadata["Name"].lower().replace("_", "-")
+                       for d in metadata.distributions()}
+          assert not installed.intersection({
+              "litellm", "instructor", "langfuse", "google-adk", "e2b",
+              "google-cloud-firestore", "pytest", "ruff", "sqlglot"})
+          '
+          done
+          docker exec stage2e-worker python -c '
+          from pathlib import Path
+          assert not Path("/app/services/apify_receiver.py").exists()
+          assert not Path("/app/services/normalizers").exists()
+          '
+          docker exec stage2e-receiver python -c '
+          from pathlib import Path
+          assert not Path("/app/gateway").exists()
+          assert not Path("/app/services/embedding_worker.py").exists()
+          '
+
+      - name: Report actual image sizes
+        run: |
+          printf '| Image | Bytes | MiB |\n|---|---:|---:|\n' >> "$GITHUB_STEP_SUMMARY"
+          for spec in 'worker stage2e-worker:verify' 'receiver stage2e-receiver:verify'; do
+            set -- $spec
+            size=$(docker image inspect --format '{{.Size}}' "$2")
+            mib=$(awk "BEGIN {printf \"%.1f\", $size / 1048576}")
+            printf '| %s | %s | %s |\n' "$1" "$size" "$mib" >> "$GITHUB_STEP_SUMMARY"
+          done

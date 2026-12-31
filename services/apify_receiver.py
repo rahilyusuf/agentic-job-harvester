@@ -46,7 +46,7 @@ from fastapi import FastAPI, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from google.cloud import pubsub_v1
 
-from config.settings import Settings, get_settings
+from config.settings import Settings, get_receiver_settings as get_settings
 from observability.ingestion_logging import (
     COUNTERS,
     configure_ingestion_logging,
@@ -56,7 +56,6 @@ from observability.ingestion_logging import (
     request_context,
     stage,
 )
-from observability.setup import flush_observability, setup_observability
 from repositories.raw_jobs_repo import RawJobRepository
 from services.normalizers.batch import normalize_batch
 
@@ -82,7 +81,6 @@ async def lifespan(app: FastAPI):  # type: ignore[type-arg]
         environment=settings.environment, level=settings.ingestion_log_level
     )
     try:
-        setup_observability()
         logger.info("apify-receiver started")
         emit(
             "ingestion.runtime.configured",
@@ -91,11 +89,8 @@ async def lifespan(app: FastAPI):  # type: ignore[type-arg]
         )
         yield
     finally:
-        try:
-            flush_observability()
-        finally:
-            logger.info("apify-receiver shutting down")
-            restore_logging()
+        logger.info("apify-receiver shutting down")
+        restore_logging()
 
 
 # ── FastAPI app ────────────────────────────────────────────────────────────────
@@ -214,10 +209,6 @@ def _register_webhook_secrets(request: Request, settings: Settings) -> None:
             for name in (
                 "apify_api_token",
                 "apify_webhook_secret",
-                "litellm_proxy_api_key",
-                "telegram_bot_token",
-                "e2b_api_key",
-                "langfuse_secret_key",
                 "reconciliation_secret",
             )
             if isinstance(value := getattr(settings, name, None), str) and value
