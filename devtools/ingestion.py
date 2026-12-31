@@ -1,11 +1,9 @@
-"""Fixed-fixture preview and explicitly confirmed, bounded ingestion execution."""
+"""Read-only fixed-fixture normalization preview."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 
-from devtools.dependencies import CloudOperations, cloud_operations, load_fixture
+from devtools.dependencies import load_fixture
 from devtools.schemas import (
-    ExecuteRequest,
-    ExecuteResponse,
     PreviewResponse,
     SelectedJob,
     SelectionRequest,
@@ -39,56 +37,4 @@ async def preview(
             )
             for job in batch.jobs[: request.limit]
         ],
-    )
-
-
-@router.post("/execute", response_model=ExecuteResponse)
-async def execute(
-    request: ExecuteRequest,
-    batch: NormalizedBatch = Depends(fixture_batch),
-    cloud: CloudOperations = Depends(cloud_operations),
-) -> ExecuteResponse:
-    jobs = batch.jobs[: request.limit]
-    ids = [job.job_id for job in jobs]
-    try:
-        verified = await cloud.gcp_status()
-        if not verified.verified:
-            raise ValueError("Unverified resources")
-    except Exception:
-        raise HTTPException(status_code=409, detail="Test resource verification failed") from None
-    try:
-        inserted = await cloud.insert_once(jobs)
-        if (
-            not isinstance(inserted, list)
-            or any(not isinstance(job_id, str) for job_id in inserted)
-            or len(inserted) != len(set(inserted))
-            or not set(inserted).issubset(ids)
-        ):
-            raise ValueError("Invalid insertion confirmation")
-    except Exception:
-        raise HTTPException(
-            status_code=502,
-            detail=(
-                "Persistence outcome uncertain; nothing published. "
-                "Inspect stored rows before retrying."
-            ),
-        ) from None
-    if not inserted:
-        return ExecuteResponse(selected_ids=ids, inserted_ids=[], published=0, publish_failures=0)
-    try:
-        # Recheck immediately before publishing to the existing embedding topic.
-        status = await cloud.pubsub_status()
-        if not (status.active and status.pull_only and status.exclusive_subscription):
-            raise ValueError("Unsafe subscription")
-        published, failures = await cloud.publish(inserted)
-    except Exception:
-        raise HTTPException(
-            status_code=502,
-            detail="Jobs stored; publication unconfirmed. Do not blindly repeat execution.",
-        ) from None
-    return ExecuteResponse(
-        selected_ids=ids,
-        inserted_ids=inserted,
-        published=published,
-        publish_failures=failures,
     )

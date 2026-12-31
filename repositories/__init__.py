@@ -1,26 +1,5 @@
-"""repositories — BigQuery data access layer.
+"""BigQuery adapters and ingestion repository protocols."""
 
-Agents and orchestration code MUST import from interfaces.py (Protocol ABCs).
-Never import concrete *_repo.py classes directly outside this package.
+from repositories.interfaces import IEmbeddingRepository, IPublicationRepository, IRawJobRepository
 
-Dependency injection example:
-    class MyAgent(BaseIntelligenceAgent):
-        def __init__(self, repo: IRawJobRepository, ...):
-            self._repo = repo
-"""
-
-from repositories.interfaces import (
-    IActionsRepository,
-    IEmbeddingRepository,
-    IEvaluatedRepository,
-    IProfileRepository,
-    IRawJobRepository,
-)
-
-__all__ = [
-    "IRawJobRepository",
-    "IEmbeddingRepository",
-    "IEvaluatedRepository",
-    "IActionsRepository",
-    "IProfileRepository",
-]
+__all__ = ["IRawJobRepository", "IPublicationRepository", "IEmbeddingRepository"]

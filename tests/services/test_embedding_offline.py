@@ -109,7 +109,7 @@ class FakeBigQuery:
 def harness(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     settings = Settings.model_construct(
         gcp_project_id="offline-project", bq_dataset="offline_dataset",
-        litellm_proxy_base_url="http://127.0.0.1:9", publication_ledger_enabled=False,
+        publication_ledger_enabled=False,
     )
     for module in (worker, gateway, embeddings_repo, raw_jobs_repo, publications_repo):
         monkeypatch.setattr(module, "get_settings", lambda: settings)

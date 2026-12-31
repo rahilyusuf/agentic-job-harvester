@@ -5,23 +5,19 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "agentic-job-harvester-v2"
 version = "0.1.0"
-description = "Enterprise-grade multi-agent job intelligence & due-diligence platform"
+description = "Apify job ingestion, publication, and Vertex embedding pipeline"
 requires-python = ">=3.11"
 readme = "README.md"
 license = { text = "Proprietary" }
 
 [tool.setuptools.packages.find]
 include = [
-    "agents*",
     "config*",
     "gateway*",
     "observability*",
-    "orchestration*",
     "repositories*",
-    "retrieval*",
     "schemas*",
     "services*",
-    "tools*",
     "utils*",
 ]
 
@@ -55,7 +51,7 @@ select = [
 ignore = ["ANN401"]  # allow Any in dynamic contexts
 
 [tool.ruff.lint.isort]
-known-first-party = ["agents", "config", "gateway", "observability", "orchestration", "repositories", "retrieval", "schemas", "services", "tools", "utils"]
+known-first-party = ["config", "devtools", "gateway", "observability", "repositories", "schemas", "services", "utils"]
 
 [tool.mypy]
 python_version = "3.11"
@@ -65,7 +61,7 @@ plugins = ["pydantic.mypy"]
 exclude = ["venv/", "scripts/"]
 
 [tool.coverage.run]
-source = ["agents", "orchestration", "retrieval", "repositories", "gateway", "services"]
+source = ["repositories", "gateway", "services", "observability"]
 omit = ["tests/*", "scripts/*", "venv/*"]
 
 [tool.coverage.report]
@@ -75,6 +71,5 @@ show_missing = true
 [tool.poe.tasks]
 dev = "python -m uvicorn services.apify_receiver:app --reload --host 127.0.0.1 --port 8000"
 test = "pytest"
-bootstrap = "python scripts/local_bootstrap.py"
 lint = "ruff check ."
 format = "ruff format ."

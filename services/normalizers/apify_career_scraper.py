@@ -32,7 +32,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from observability.ingestion_logging import emit
-from orchestration.input_sanitizer import sanitize_job_fields
+from services.normalizers.sanitization import sanitize_job_fields
 from schemas.job_models import RawJob
 from utils.ids import compute_job_id
 from utils.time import utcnow
@@ -157,7 +157,6 @@ def _normalize_item(item: dict[str, Any]) -> RawJob | None:
         description=description,
         salary_raw=salary_raw,
         employment_type_raw=raw_employment_type,
-        wrap=False,
     )
 
     clean_title = (sanitized["title"] or "").strip()

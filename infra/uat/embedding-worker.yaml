@@ -54,20 +54,6 @@ spec:
               value: "false"
             - name: PUBSUB_EMBEDDING_TOPIC
               value: job-embedding-queue-uat
-            - name: LANGFUSE_TRACING_ENABLED
-              value: "false"
-            - name: LITELLM_LOCAL_MODEL_COST_MAP
-              value: "True"
-            - name: LITELLM_PROXY_BASE_URL
-              value: http://127.0.0.1:9
-            - name: LITELLM_PROXY_API_KEY
-              value: unused-in-embedding-uat
-            - name: TELEGRAM_BOT_TOKEN
-              value: unused-in-embedding-uat
-            - name: E2B_API_KEY
-              value: unused-in-embedding-uat
-            - name: APIFY_API_TOKEN
-              value: unused-in-embedding-uat
   traffic:
     - latestRevision: true
       percent: 100

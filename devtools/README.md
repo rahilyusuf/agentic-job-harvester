@@ -23,8 +23,6 @@ $env:PUBSUB_EMBEDDING_TOPIC = "job-embedding-queue"
 $env:DEV_PUBSUB_SUBSCRIPTION = "job-embedding-test-sub"
 $devToken = Read-Host "Development token (at least 32 UTF-8 bytes)" -AsSecureString
 $env:DEV_AUTH_SECRET = [System.Net.NetworkCredential]::new("", $devToken).Password
-$env:LITELLM_LOCAL_MODEL_COST_MAP = "True"
-$env:LANGFUSE_TRACING_ENABLED = "false"
 .\venv\Scripts\python.exe -m devtools
 ```
 
@@ -46,7 +44,6 @@ private local variable; do not export it in a collection.
 | `GET /dev/health` | None | Local only; no cloud clients |
 | `GET /dev/gcp/status` | None | Read-only dataset/table/topic/subscription metadata |
 | `POST /dev/ingestion/preview` | `{"limit":3}` | Local fixture normalization/selection; no cloud access |
-| `POST /dev/ingestion/execute` | `{"limit":3,"confirmation":"WRITE_THREE_OR_FEWER_TEST_JOBS"}` | Real repository insertion and publication of confirmed inserted IDs only |
 | `GET /dev/pubsub/status` | None | Read-only topic/subscription metadata; no pull or acknowledge |
 
 Requests cannot supply resource IDs, fixture paths or arbitrary SQL. Selection uses
@@ -54,28 +51,20 @@ the unchanged 215-row fixture, production normalization and first-valid-occurren
 deduplication, then the first one to three unique jobs. Preview returns summaries,
 not descriptions or credential-bearing configuration. There is no embedding endpoint.
 
-## Write safeguards and limits
+## Read-only route safeguards and limits
 
 The exact project/dataset/table/topic/subscription are fixed in `config.py` from the
 approved resource list. Metadata must confirm the live dataset location `US`, a real
 table, an ACTIVE pull-only subscription, a 60-second acknowledgment deadline and
 24-hour retention. The test subscription must be the topic's **only** subscription,
 with no filter, push delivery or export sink. If an embedding-worker subscription is
-attached, status/execute fail closed. Topic safety is checked again before publication.
-
-Execute uses the actual `RawJobRepository` with explicit settings injection and its
-one-attempt entry point. It disables SDK insert retries and bypasses the normal outer
-retry policy. A timeout, partial failure or invalid insertion confirmation returns
-502 and publishes nothing. Some rows may already be stored: inspect them before any
-manual retry. A successful response can still report publication failures; it is not
-an exactly-once guarantee and does not automatically retry or run recovery.
+attached, status fails closed.
 
 Metadata checks cannot detect another consumer pulling the approved test subscription,
-nor prevent an administrator attaching another subscription after verification. Reserve
-the test subscription for this session and restrict who can change topic subscriptions.
-This implementation never calls Vertex or an LLM, but do not run execute if the topic
-is being consumed by an embedding worker. Existing production ingestion retry/recovery
-semantics are unchanged.
+nor prevent an administrator attaching another subscription after verification. The
+`/dev` routes never call Vertex or an LLM. The inherited `/webhook/apify`,
+`/reconcile`, and `/jobs/reconcile` production handlers can fetch Apify data, write
+BigQuery rows and publish to Pub/Sub when their normal authentication succeeds.
 
 Automated tests override adapters, metadata and settings and deny external connections.
 Do not use live endpoint calls as a replacement for those tests.

@@ -2,13 +2,16 @@
 
 ## Boundary and review gate
 
-This is a supervised procedure for a later approved rollout. Stage 2D is declared
+This is the supervised Stage 2D procedure. The operator reports that its live happy
+path, duplicate handling and DLQ forwarding scenarios were subsequently verified.
+Those historical results were not repeated during Stage 2E.1, and publication ledger
+live behavior remains unverified. Stage 2D is declared
 in [Terraform](../infra/terraform/pubsub.tf); no plan, apply, message publication,
 BigQuery write, Cloud Run request, or Vertex call is performed by repository review.
 The operator reports Stage 2C provisioned and `embedding-worker-uat-00002-dhp`
 ready in `us-central1` as of 2026-12-28. The existing worker has internal ingress,
 Invoker IAM, a 300-second request timeout, and the publication ledger disabled.
-Live delivery and embedding processing remain unverified.
+This document's steps remain the reproducible procedure, not new live validation.
 
 The Terraform root owns only `job-embedding-queue-uat`,
 `job-embedding-push-uat`, `pubsub-push-uat`, `job-embedding-dlq-uat`,

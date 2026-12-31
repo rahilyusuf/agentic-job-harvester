@@ -11,7 +11,6 @@ LOCATION = "US"
 TABLE = "raw_job_postings"
 TOPIC = "job-embedding-queue"
 SUBSCRIPTION = "job-embedding-test-sub"
-CONFIRMATION = "WRITE_THREE_OR_FEWER_TEST_JOBS"
 
 
 def endpoints_enabled(environ: Mapping[str, str] | None = None) -> bool:

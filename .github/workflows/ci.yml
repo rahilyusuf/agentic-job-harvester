@@ -16,8 +16,6 @@ jobs:
     env:
       PYTHONDONTWRITEBYTECODE: "1"
       PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
-      LANGFUSE_TRACING_ENABLED: "false"
-      LITELLM_LOCAL_MODEL_COST_MAP: "True"
 
     steps:
       - name: Check out repository

@@ -49,7 +49,7 @@ SOURCE_FILES = (
     "services/ingestion_publications.py",
     "services/normalizers/batch.py",
     "services/normalizers/apify_career_scraper.py",
-    "orchestration/input_sanitizer.py",
+    "services/normalizers/sanitization.py",
     "sql/raw_job_postings.sql",
     "sql/job_publications.sql",
 )
@@ -630,11 +630,7 @@ class Scenarios:
             pubsub_embedding_topic=manifest.resources.topic.rsplit("/", 1)[1],
             publication_ledger_enabled=True,
             environment="development",
-            litellm_proxy_base_url="http://127.0.0.1:9",
-            litellm_proxy_api_key="unused",
             apify_api_token="unused",
-            telegram_bot_token="unused",
-            e2b_api_key="unused",
         )
         self.raw = RawJobRepository(self.bq, settings=self.settings)
         self.confirmations, self.publishers = {}, []

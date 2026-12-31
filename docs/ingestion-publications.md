@@ -9,7 +9,7 @@ the current ingestion/worker path until the rollout below is explicitly performe
 With the flag enabled, validated raw rows and `job_publications` intentions commit in
 one DML transaction. Its initial `DELETE ... WHERE FALSE` serializes all mutating
 transactions on the publication table, including otherwise insert-only batches.
-All application writers (single/batch raw inserts and development execution) use this
+All application writers (single/batch raw inserts) use this
 boundary. Do not write to the ledger using streaming inserts or bypass the adapter.
 
 `PENDING -> IN_FLIGHT -> PUBLISHED` tracks broker confirmation independently of
@@ -128,8 +128,8 @@ phase is offline, including credential discovery. Every other phase requires a r
 manifest, `--execute`, an exact phase/run confirmation, and a new evidence filename.
 The tool refuses existing evidence files, resource overrides and changed source hashes.
 It never calls Apify, an embedding provider, Secret Manager, pull, ACK, seek or purge.
-Do not use the current `/dev/ingestion/execute`: its allowlist points to the existing
-`job_intelligence` dataset and `job-embedding-queue` topic, not these isolated resources.
+The local development API has no write-enabled execution route. Its inherited
+production handlers must not be used for isolated ledger verification.
 
 ### Prepare and review (no cloud operations)
 
@@ -207,7 +207,7 @@ alongside the evidence.
 
 The `.dockerignore` excludes local environments, `.env` files, credential patterns,
 fixtures, tests and the harness. Review the full build context for other sensitive files.
-Do not invoke `infra/cloudbuild.yaml` just to build an image: it includes deployment steps.
+The legacy Cloud Build manifest was removed; GitHub Actions owns UAT deployment.
 If a deployment relied on a bundled `.env`, stop rollout until its required settings and
 secret references are supplied through reviewed service configuration. Do not restore
 local credentials or dotenv files to the image to make startup pass.

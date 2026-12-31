@@ -68,14 +68,8 @@ def main() -> int:
     # Process-local defaults prevent .env/real credentials from selecting live work.
     os.environ.update({
         "GCP_PROJECT_ID": "offline-project",
-        "LITELLM_PROXY_BASE_URL": "http://127.0.0.1:9",
-        "LITELLM_PROXY_API_KEY": "offline-dummy",
-        "TELEGRAM_BOT_TOKEN": "offline-dummy",
-        "E2B_API_KEY": "offline-dummy",
         "APIFY_API_TOKEN": "offline-dummy",
         "PUBLICATION_LEDGER_ENABLED": "false",
-        "LANGFUSE_TRACING_ENABLED": "false",
-        "LITELLM_LOCAL_MODEL_COST_MAP": "True",
         "ENVIRONMENT": "development",
     })
     with (

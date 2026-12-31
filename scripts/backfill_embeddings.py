@@ -17,13 +17,11 @@ logger = logging.getLogger(__name__)
 
 
 async def backfill(limit: int, batch_size: int) -> None:
-    from config.settings import get_settings
     from gateway.client import generate_embedding
     from repositories.embeddings_repo import EmbeddingRepository
     from repositories.raw_jobs_repo import RawJobRepository
     from schemas.job_models import JobStatus
 
-    settings = get_settings()
     raw_repo = RawJobRepository()
     emb_repo = EmbeddingRepository()
 
@@ -31,7 +29,6 @@ async def backfill(limit: int, batch_size: int) -> None:
 
     total_processed = 0
     total_failed = 0
-    offset = 0
 
     while total_processed < limit:
         batch = await raw_repo.get_jobs_pending_embedding(limit=min(batch_size, limit - total_processed))
@@ -49,7 +46,7 @@ async def backfill(limit: int, batch_size: int) -> None:
                 if total_processed % 100 == 0:
                     logger.info("Progress: %d/%d embedded", total_processed, limit)
             except Exception as exc:  # noqa: BLE001
-                logger.error("Failed to embed job_id=%s: %s", job.job_id, exc)
+                logger.error("Failed to embed job_id=%s (%s)", job.job_id, type(exc).__name__)
                 total_failed += 1
 
     logger.info(

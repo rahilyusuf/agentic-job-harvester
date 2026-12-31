@@ -11,10 +11,6 @@ class SelectionRequest(BaseModel):
     limit: StrictInt = Field(default=3, ge=1, le=3)
 
 
-class ExecuteRequest(SelectionRequest):
-    confirmation: Literal["WRITE_THREE_OR_FEWER_TEST_JOBS"]
-
-
 class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
     environment: Literal["development"] = "development"
@@ -54,10 +50,3 @@ class GCPStatus(BaseModel):
     table: str
     verified: bool
     pubsub: PubSubStatus
-
-
-class ExecuteResponse(BaseModel):
-    selected_ids: list[str]
-    inserted_ids: list[str]
-    published: int
-    publish_failures: int
