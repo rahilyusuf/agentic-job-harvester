@@ -18,8 +18,9 @@ Langfuse, LiteLLM, Telegram, E2B and Apify. The next worker manifest omits them.
 The UAT workflow's **pre-deployment** service check accepts only the exact reviewed
 legacy environment or the exact new environment; it still checks service identity,
 image policy, resources, service account, ingress, authentication, and IAM policy.
-The **post-deployment** check accepts only the new environment. Unexpected variables
-or values fail both checks. This compatibility can be removed after a successful
+The **post-deployment** check accepts only the new environment. Unexpected variables,
+values, or duplicate names fail both checks, including a new environment padded with
+duplicate entries to the legacy entry count. This compatibility can be removed after a successful
 deployment and a confirmed new-only service metadata check on the live UAT service.
 Stage 2E.1 does not perform that deployment or live metadata check.
 

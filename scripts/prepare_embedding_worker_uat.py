@@ -246,13 +246,13 @@ def validate_live_service(
             and "command" not in container
             and "args" not in container
             and "volumeMounts" not in container
-            and (
-                {e["name"]: e["value"] for e in container["env"]}
-                in ([ENVIRONMENT, LEGACY_ENVIRONMENT] if pre_deployment else [ENVIRONMENT])
-            )
-            and len(container["env"]) in (
-                (len(ENVIRONMENT), len(LEGACY_ENVIRONMENT))
-                if pre_deployment else (len(ENVIRONMENT),)
+            and len({e["name"] for e in container["env"]}) == len(container["env"])
+            and any(
+                {e["name"]: e["value"] for e in container["env"]} == allowed
+                and len(container["env"]) == len(allowed)
+                for allowed in (
+                    (ENVIRONMENT, LEGACY_ENVIRONMENT) if pre_deployment else (ENVIRONMENT,)
+                )
             )
             and all(set(e) == {"name", "value"} for e in container["env"])
             and container["resources"]["limits"]["cpu"] in ("1", "1000m")

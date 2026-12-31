@@ -46,7 +46,8 @@ Direct Vertex embeddings are the approved ingestion architecture.
 ## Boundaries
 
 - `config/settings.py` loads ingestion settings. Only the receiver-specific getter
-  resolves an absent Apify token from Secret Manager. Worker startup does not need
+  resolves an absent Apify token from Secret Manager, without mutating the shared
+  settings object used by the worker. Worker startup does not need
   chat, Telegram, E2B, Langfuse, or Apify credentials.
 - `observability/ingestion_logging.py` emits structured, redacted ingestion events;
   `observability/diagnostics.py` supplies safe diagnostic values. Neither captures

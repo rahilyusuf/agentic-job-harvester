@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal
 
 from google.cloud import secretmanager
 from pydantic import Field, field_validator
@@ -79,8 +80,17 @@ class Settings(BaseSettings):
 
 def _fetch_secret(project_id: str, secret_name: str) -> str:
     """Fetch a token; failures leave protected receiver work unavailable."""
+    return _fetch_secret_with_factory(
+        project_id, secret_name, secretmanager.SecretManagerServiceClient
+    )
+
+
+def _fetch_secret_with_factory(
+    project_id: str, secret_name: str, client_factory: Callable[[], Any]
+) -> str:
+    """Resolve the approved token with an injectable Secret Manager client."""
     try:
-        client = secretmanager.SecretManagerServiceClient()
+        client = client_factory()
         name = f"projects/{project_id}/secrets/{secret_name}/versions/latest"
         response = client.access_secret_version(request={"name": name})
         return response.payload.data.decode("utf-8").strip()
@@ -98,8 +108,12 @@ def get_settings() -> Settings:
 def get_receiver_settings() -> Settings:
     """Resolve only the Apify token for receiver requests."""
     settings = get_settings()
-    if not settings.apify_api_token:
-        settings.apify_api_token = _fetch_secret(
-            settings.gcp_project_id, settings.apify_api_token_secret
-        )
-    return settings
+    if settings.apify_api_token:
+        return settings
+    return settings.model_copy(
+        update={
+            "apify_api_token": _fetch_secret(
+                settings.gcp_project_id, settings.apify_api_token_secret
+            )
+        }
+    )

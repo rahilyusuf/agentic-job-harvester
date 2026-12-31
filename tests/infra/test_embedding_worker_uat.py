@@ -310,6 +310,23 @@ def test_pre_deployment_rejects_configuration_drift(
         uat.validate_live_service(ready_service, {}, pre_deployment=True)
 
 
+@pytest.mark.parametrize("duplicate_name", list(uat.ENVIRONMENT))
+def test_pre_deployment_rejects_new_environment_padded_with_duplicate_names(
+    ready_service: dict[str, Any], duplicate_name: str,
+) -> None:
+    _set_service_env(ready_service, uat.ENVIRONMENT)
+    entries = ready_service["spec"]["template"]["spec"]["containers"][0]["env"]
+    entries.extend(
+        {"name": duplicate_name, "value": uat.ENVIRONMENT[duplicate_name]}
+        for _ in range(len(uat.LEGACY_ENVIRONMENT) - len(uat.ENVIRONMENT))
+    )
+    assert len(entries) == len(uat.LEGACY_ENVIRONMENT)
+    with pytest.raises(uat.SafetyError):
+        uat.validate_live_service(ready_service, {}, pre_deployment=True)
+    with pytest.raises(uat.SafetyError):
+        uat.validate_live_service(ready_service, {})
+
+
 def test_first_cleanup_deployment_migration_requires_new_environment_after_replace(
     ready_service: dict[str, Any]
 ) -> None:

@@ -84,6 +84,29 @@ estimated size reduction.
 
 ## Regression risks and later acceptance
 
+### Stage 2E.1 review follow-up (2026-12-31)
+
+The UAT pre-deployment validator now rejects duplicate environment names before
+comparing the exact allowed maps and their paired entry counts. Eight new cases
+cover a new environment padded with each possible duplicate name to the legacy
+length; strict post-deployment rejection is asserted as well. Receiver settings
+tests now cover an existing environment token, an absent token, a successful
+mock Secret Manager lookup, and failures during client construction and access.
+The receiver-specific lookup returns a separate settings copy so a resolved token
+does not populate the shared worker settings cache. All secret access remains mocked
+under the guarded offline suite. The complete follow-up Python 3.11 run passed
+**678 tests**, deselected the same **7 live integration tests**, and made **zero
+forbidden dependency attempts**. The build-only workflow passed `actionlint` but
+was not executed.
+
+The local Docker Linux engine is still unavailable: the Desktop pipe is absent,
+the service cannot be started under this session, and WSL reports access denied.
+The manual [build-only workflow](../.github/workflows/docker-verify.yml) is a
+reviewable proposal. It has no cloud authentication, image push or deployment;
+it builds both Linux images, smoke-checks health, non-root UID, `pip check` and
+source isolation, then records actual image sizes in the run summary. It was not
+executed in this phase, so the container and image-size gates remain open.
+
 1. The first later UAT deployment must see either exact reviewed legacy metadata
    or exact new metadata before replace, and exact new metadata afterward. Remove
    legacy precheck compatibility only after successful new-only live metadata
